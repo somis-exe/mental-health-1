@@ -44,6 +44,7 @@ export function AppShell({
   patientRecords = [],
   onRedeemCode,
   onUnlinkPatient,
+  onImportRecords,
 }: {
   profile: Profile
   userId: string
@@ -57,6 +58,7 @@ export function AppShell({
   patientRecords?: DailyRecord[]
   onRedeemCode?: (code: string) => Promise<void>
   onUnlinkPatient?: () => Promise<void>
+  onImportRecords?: (records: DailyRecord[]) => Promise<number>
 }) {
   const isGuardian = profile.accountType === 'guardian'
   const TITLES = isGuardian ? GUARDIAN_TITLES : SELF_TITLES
@@ -140,6 +142,7 @@ export function AppShell({
               onNew={() => setShowDateChoice(true)}
               onEdit={startEditRecord}
               mode={isGuardian ? 'guardian' : 'self'}
+              onImportRecords={onImportRecords}
             />
           ) : (
             <DailyRecordScreen

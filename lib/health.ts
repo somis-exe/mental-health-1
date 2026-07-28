@@ -24,6 +24,9 @@ export const CONCERNS = [
 
 export const SYMPTOMS = ['頭痛', '気持ち悪さ', '眠気', 'だるさ', 'めまい', 'イライラ']
 
+/** 気分面の体調（身体症状の SYMPTOMS とは別枠）。 */
+export const MOOD_SYMPTOMS = ['不安感が強い', '気分の落ち込み', '涙もろい', '焦り・落ち着かない', 'やる気が出ない', '孤独感']
+
 export const APPETITE = ['しっかり食べた', '普通', 'あまり食べていない'] as const
 
 export const EXERCISE = ['なし', 'あり', 'ハード'] as const
@@ -78,6 +81,7 @@ export type DailyRecord = {
   moodNoon: Mood | null
   moodNight: Mood | null
   symptoms: string[]
+  moodSymptoms: string[]
   sleepStart: string | null
   sleepEnd: string | null
   sleepHours: number | null
@@ -288,6 +292,7 @@ export type DailyRecordRow = {
   mood_noon: number | null
   mood_night: number | null
   symptoms: string[]
+  mood_symptoms: string[]
   sleep_start: string | null
   sleep_end: string | null
   sleep_hours: number | null
@@ -311,6 +316,7 @@ export function recordFromRow(row: DailyRecordRow): DailyRecord {
     moodNoon: row.mood_noon as Mood | null,
     moodNight: row.mood_night as Mood | null,
     symptoms: row.symptoms,
+    moodSymptoms: row.mood_symptoms ?? [],
     sleepStart: row.sleep_start,
     sleepEnd: row.sleep_end,
     sleepHours: row.sleep_hours,
@@ -335,6 +341,7 @@ export function recordToRow(record: DailyRecord, userId: string) {
     mood_noon: record.moodNoon,
     mood_night: record.moodNight,
     symptoms: record.symptoms,
+    mood_symptoms: record.moodSymptoms,
     sleep_start: record.sleepStart,
     sleep_end: record.sleepEnd,
     sleep_hours: record.sleepHours,
@@ -435,6 +442,167 @@ export function generateTalkingPoints(records: DailyRecord[]): string[] {
   }
 
   return points.slice(0, 5)
+}
+
+const CSV_COLUMNS = [
+  'date',
+  'moodMorning',
+  'moodNoon',
+  'moodNight',
+  'symptoms',
+  'moodSymptoms',
+  'sleepStart',
+  'sleepEnd',
+  'sleepHours',
+  'sleepOnset',
+  'nightWaking',
+  'appetite',
+  'exercise',
+  'bath',
+  'medication',
+  'suicidalIdeation',
+  'selfHarm',
+  'period',
+  'memo',
+] as const
+
+function csvEscape(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+function boolToCsv(v: boolean | null): string {
+  return v === null ? '' : v ? 'true' : 'false'
+}
+
+function boolFromCsv(v: string): boolean | null {
+  if (v === 'true') return true
+  if (v === 'false') return false
+  return null
+}
+
+function moodFromCsv(v: string): Mood | null {
+  const n = Number(v)
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? (n as Mood) : null
+}
+
+/** リスト項目は "|" 区切り。メモ等は必要に応じて引用符でエスケープする（RFC4180準拠）。 */
+export function recordsToCSV(records: DailyRecord[]): string {
+  const sorted = [...records].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  const lines = sorted.map((r) =>
+    [
+      dayKey(r.date),
+      r.moodMorning ?? '',
+      r.moodNoon ?? '',
+      r.moodNight ?? '',
+      r.symptoms.join('|'),
+      r.moodSymptoms.join('|'),
+      r.sleepStart ?? '',
+      r.sleepEnd ?? '',
+      r.sleepHours ?? '',
+      r.sleepOnset ?? '',
+      boolToCsv(r.nightWaking),
+      r.appetite ?? '',
+      r.exercise ?? '',
+      boolToCsv(r.bath),
+      boolToCsv(r.medication),
+      boolToCsv(r.suicidalIdeation),
+      boolToCsv(r.selfHarm),
+      boolToCsv(r.period),
+      r.memo,
+    ]
+      .map((v) => csvEscape(String(v)))
+      .join(','),
+  )
+  return '﻿' + [CSV_COLUMNS.join(','), ...lines].join('\r\n')
+}
+
+/** 引用符・改行・カンマを含むフィールドに対応した簡易CSVパーサ（RFC4180準拠）。 */
+function parseCSVText(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let field = ''
+  let inQuotes = false
+  const s = text.replace(/^﻿/, '')
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (inQuotes) {
+      if (c === '"') {
+        if (s[i + 1] === '"') {
+          field += '"'
+          i++
+        } else {
+          inQuotes = false
+        }
+      } else {
+        field += c
+      }
+    } else if (c === '"') {
+      inQuotes = true
+    } else if (c === ',') {
+      row.push(field)
+      field = ''
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
+    } else {
+      field += c
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows.filter((r) => !(r.length === 1 && r[0] === ''))
+}
+
+/** recordsToCSVが出力した形式のCSVを読み込む。日付が不正な行はスキップする。 */
+export function parseRecordsCSV(text: string): DailyRecord[] {
+  const rows = parseCSVText(text)
+  if (rows.length === 0) return []
+  const header = rows[0].map((h) => h.trim())
+  const colIndex = (col: string) => header.indexOf(col)
+  if (colIndex('date') === -1) return []
+
+  const get = (row: string[], col: string) => {
+    const i = colIndex(col)
+    return i === -1 || i >= row.length ? '' : row[i]
+  }
+
+  const records: DailyRecord[] = []
+  for (const row of rows.slice(1)) {
+    const dateStr = get(row, 'date').trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue
+    const sleepHoursStr = get(row, 'sleepHours').trim()
+    const sleepHoursNum = Number(sleepHoursStr)
+    const sleepOnsetVal = get(row, 'sleepOnset').trim()
+    const appetiteVal = get(row, 'appetite').trim()
+    const exerciseVal = get(row, 'exercise').trim()
+    records.push({
+      date: isoFromDateInput(dateStr),
+      moodMorning: moodFromCsv(get(row, 'moodMorning')),
+      moodNoon: moodFromCsv(get(row, 'moodNoon')),
+      moodNight: moodFromCsv(get(row, 'moodNight')),
+      symptoms: get(row, 'symptoms').split('|').map((s) => s.trim()).filter(Boolean),
+      moodSymptoms: get(row, 'moodSymptoms').split('|').map((s) => s.trim()).filter(Boolean),
+      sleepStart: get(row, 'sleepStart').trim() || null,
+      sleepEnd: get(row, 'sleepEnd').trim() || null,
+      sleepHours: sleepHoursStr && Number.isFinite(sleepHoursNum) ? sleepHoursNum : null,
+      sleepOnset: (SLEEP_ONSET as readonly string[]).includes(sleepOnsetVal) ? sleepOnsetVal : null,
+      nightWaking: boolFromCsv(get(row, 'nightWaking')),
+      appetite: (APPETITE as readonly string[]).includes(appetiteVal) ? appetiteVal : null,
+      exercise: (EXERCISE as readonly string[]).includes(exerciseVal) ? exerciseVal : null,
+      bath: boolFromCsv(get(row, 'bath')),
+      medication: boolFromCsv(get(row, 'medication')),
+      suicidalIdeation: boolFromCsv(get(row, 'suicidalIdeation')),
+      selfHarm: boolFromCsv(get(row, 'selfHarm')),
+      period: boolFromCsv(get(row, 'period')),
+      memo: get(row, 'memo'),
+    })
+  }
+  return records
 }
 
 

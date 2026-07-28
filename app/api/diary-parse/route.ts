@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import {
   SYMPTOMS,
+  MOOD_SYMPTOMS,
   APPETITE,
   EXERCISE,
   SLEEP_ONSET,
@@ -16,6 +17,7 @@ type ParsedDiary = {
   moodNoon: number | null
   moodNight: number | null
   symptoms: string[]
+  moodSymptoms: string[]
   sleepStart: string | null
   sleepEnd: string | null
   sleepHours: number | null
@@ -42,7 +44,8 @@ function buildPrompt(text: string): string {
     '項目に当てはまらない内容（具体的な出来事、感情の背景、心配事など）は要約せずそのまま "memo" にまとめてください。',
     '',
     '- moodMorning, moodNoon, moodNight: 朝・昼・夜の気分。1(非常に悪い)〜5(非常に良い)の整数。言及がなければnull。',
-    `- symptoms: 次の候補から当てはまるものだけを配列で: ${SYMPTOMS.join('、')}`,
+    `- symptoms: 次の候補から当てはまるものだけを配列で（身体症状）: ${SYMPTOMS.join('、')}`,
+    `- moodSymptoms: 次の候補から当てはまるものだけを配列で（気分面の症状）: ${MOOD_SYMPTOMS.join('、')}`,
     '- sleepStart: 就寝時刻の言及があればHH:MM（24時間表記、15分単位に丸める）。言及がなければnull。',
     '- sleepEnd: 起床時刻の言及があればHH:MM（24時間表記、15分単位に丸める）。言及がなければnull。',
     '- sleepHours: 睡眠時間（数値、時間）の言及があれば設定。言及がなければnull。sleepStart・sleepEndの一方または両方と同時に言及されていてもよい（例:「6時間睡眠、7時起床」なら sleepEnd="07:00", sleepHours=6, sleepStartはnull）。',
@@ -57,7 +60,7 @@ function buildPrompt(text: string): string {
     '- memo: 上記の項目に当てはまらない内容。なければ空文字。',
     '',
     '出力は次のJSON形式のみを返してください（説明文やコードブロックは不要）:',
-    '{"moodMorning": number|null, "moodNoon": number|null, "moodNight": number|null, "symptoms": string[], "sleepStart": string|null, "sleepEnd": string|null, "sleepHours": number|null, "sleepOnset": string|null, "nightWaking": boolean|null, "appetite": string|null, "exercise": string|null, "bath": boolean|null, "medication": boolean|null, "suicidalIdeation": boolean|null, "selfHarm": boolean|null, "memo": string}',
+    '{"moodMorning": number|null, "moodNoon": number|null, "moodNight": number|null, "symptoms": string[], "moodSymptoms": string[], "sleepStart": string|null, "sleepEnd": string|null, "sleepHours": number|null, "sleepOnset": string|null, "nightWaking": boolean|null, "appetite": string|null, "exercise": string|null, "bath": boolean|null, "medication": boolean|null, "suicidalIdeation": boolean|null, "selfHarm": boolean|null, "memo": string}',
     '',
     '医学的な診断や治療方針の判断は行わないでください。日記に書かれていないことを推測して埋めないでください。',
   ].join('\n')
@@ -149,6 +152,9 @@ export async function POST(req: Request) {
       moodNight: asMood(parsed.moodNight),
       symptoms: Array.isArray(parsed.symptoms)
         ? parsed.symptoms.filter((s): s is string => typeof s === 'string' && SYMPTOMS.includes(s))
+        : [],
+      moodSymptoms: Array.isArray(parsed.moodSymptoms)
+        ? parsed.moodSymptoms.filter((s): s is string => typeof s === 'string' && MOOD_SYMPTOMS.includes(s))
         : [],
       sleepStart,
       sleepEnd,

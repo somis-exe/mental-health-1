@@ -1,11 +1,22 @@
 'use client'
 
-import { Plus, Moon, NotebookPen, Pill, Pencil, Droplets } from 'lucide-react'
-import { averageMood, dayMoodEntries, formatRecordDate, moodMeta, type DailyRecord } from '@/lib/health'
+import { useRef, useState } from 'react'
+import { Plus, Moon, NotebookPen, Pill, Pencil, Droplets, ChevronDown, Download, Upload, Loader2 } from 'lucide-react'
+import {
+  averageMood,
+  dayMoodEntries,
+  formatRecordDate,
+  moodMeta,
+  recordsToCSV,
+  parseRecordsCSV,
+  type DailyRecord,
+} from '@/lib/health'
+import { cn } from '@/lib/utils'
 
 const SLOT_LABELS = { morning: '朝', noon: '昼', night: '夜' } as const
 
 export function RecordCard({ record, onEdit }: { record: DailyRecord; onEdit?: () => void }) {
+  const [memoExpanded, setMemoExpanded] = useState(false)
   const rep = averageMood(record)
   const meta = moodMeta(rep ?? 3)
   const entries = dayMoodEntries(record)
@@ -86,10 +97,41 @@ export function RecordCard({ record, onEdit }: { record: DailyRecord; onEdit?: (
         </div>
       )}
 
+      {record.moodSymptoms.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {record.moodSymptoms.map((s) => (
+            <span
+              key={s}
+              className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary"
+            >
+              {s}
+            </span>
+          ))}
+        </div>
+      )}
+
       {record.memo && (
-        <p className="mt-3 line-clamp-2 rounded-2xl bg-muted/60 px-3 py-2 text-[13px] leading-relaxed text-foreground/80">
-          {record.memo}
-        </p>
+        <button
+          type="button"
+          onClick={() => setMemoExpanded((v) => !v)}
+          aria-expanded={memoExpanded}
+          className="mt-3 flex w-full items-start gap-1.5 rounded-2xl bg-muted/60 px-3 py-2 text-left transition-colors hover:bg-muted"
+        >
+          <p
+            className={cn(
+              'flex-1 text-[13px] leading-relaxed text-foreground/80',
+              !memoExpanded && 'line-clamp-2',
+            )}
+          >
+            {record.memo}
+          </p>
+          <ChevronDown
+            className={cn(
+              'mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform',
+              memoExpanded && 'rotate-180',
+            )}
+          />
+        </button>
       )}
     </article>
   )
@@ -100,16 +142,56 @@ export function RecordListScreen({
   onNew,
   onEdit,
   mode = 'self',
+  onImportRecords,
 }: {
   records: DailyRecord[]
   onNew: () => void
   onEdit: (record: DailyRecord) => void
   mode?: 'self' | 'guardian'
+  onImportRecords?: (records: DailyRecord[]) => Promise<number>
 }) {
   const isGuardian = mode === 'guardian'
   const sorted = [...records].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   )
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [importing, setImporting] = useState(false)
+  const [importMessage, setImportMessage] = useState<string | null>(null)
+
+  const handleDownload = () => {
+    const csv = recordsToCSV(records)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `体調記録_${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !onImportRecords) return
+    setImportMessage(null)
+    setImporting(true)
+    try {
+      const text = await file.text()
+      const parsed = parseRecordsCSV(text)
+      if (parsed.length === 0) {
+        setImportMessage('有効な記録が見つかりませんでした。CSVの形式をご確認ください。')
+        return
+      }
+      const count = await onImportRecords(parsed)
+      setImportMessage(`${count}件の記録をインポートしました。`)
+    } catch {
+      setImportMessage('インポートに失敗しました。もう一度お試しください。')
+    } finally {
+      setImporting(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4 px-5 pb-8 pt-4">
@@ -123,6 +205,39 @@ export function RecordListScreen({
             : 'これまでの記録を振り返れます。右下のボタンから今日の記録を追加しましょう。'}
         </p>
       </div>
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleDownload}
+          disabled={records.length === 0}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border border-border bg-card py-2.5 text-[13px] font-semibold text-foreground transition-all hover:bg-muted active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Download className="size-4" />
+          CSVダウンロード
+        </button>
+        {onImportRecords && (
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border border-border bg-card py-2.5 text-[13px] font-semibold text-foreground transition-all hover:bg-muted active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {importing ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            {importing ? 'インポート中…' : 'CSVインポート'}
+          </button>
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          onChange={handleFileSelected}
+        />
+      </div>
+      {importMessage && (
+        <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">{importMessage}</p>
+      )}
 
       {sorted.length === 0 ? (
         <div className="mt-6 flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border bg-card/60 px-6 py-12 text-center">

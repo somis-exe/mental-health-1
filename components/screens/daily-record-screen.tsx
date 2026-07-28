@@ -20,11 +20,13 @@ import {
   ListChecks,
   Sparkles,
   Loader2,
+  Brain,
 } from 'lucide-react'
 import { Chip, Section, SelectPill, LeaveConfirmSheet } from '@/components/ui-kit'
 import {
   MOODS,
   SYMPTOMS,
+  MOOD_SYMPTOMS,
   APPETITE,
   EXERCISE,
   SLEEP_ONSET,
@@ -154,10 +156,22 @@ function ReferencePanel({ record, dateLabel }: { record: DailyRecord | null; dat
                   ))}
                 </div>
               )}
+              {record.moodSymptoms.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {record.moodSymptoms.map((s) => (
+                    <span
+                      key={s}
+                      className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              )}
               {items.length > 0 && (
                 <p className="text-xs leading-relaxed text-muted-foreground">{items.join(' ／ ')}</p>
               )}
-              {moods.length === 0 && record.symptoms.length === 0 && items.length === 0 && (
+              {moods.length === 0 && record.symptoms.length === 0 && record.moodSymptoms.length === 0 && items.length === 0 && (
                 <p className="text-xs leading-relaxed text-muted-foreground">記録された項目はありません。</p>
               )}
             </>
@@ -206,6 +220,7 @@ export const DailyRecordScreen = forwardRef<
   const [moodNoon, setMoodNoon] = useState<Mood | null>(initialRecord?.moodNoon ?? null)
   const [moodNight, setMoodNight] = useState<Mood | null>(initialRecord?.moodNight ?? null)
   const [symptoms, setSymptoms] = useState<string[]>(initialRecord?.symptoms ?? [])
+  const [moodSymptoms, setMoodSymptoms] = useState<string[]>(initialRecord?.moodSymptoms ?? [])
   const initialSleepTimes =
     initialRecord?.sleepStart && initialRecord?.sleepEnd
       ? { start: snapToQuarterHour(initialRecord.sleepStart), end: snapToQuarterHour(initialRecord.sleepEnd) }
@@ -238,6 +253,7 @@ export const DailyRecordScreen = forwardRef<
     moodNoon: Mood | null
     moodNight: Mood | null
     symptoms: string[]
+    moodSymptoms: string[]
     sleepStart: string
     sleepEnd: string
     sleepOnset: string | null
@@ -258,6 +274,7 @@ export const DailyRecordScreen = forwardRef<
       moodNoon: initialRecord?.moodNoon ?? null,
       moodNight: initialRecord?.moodNight ?? null,
       symptoms: initialRecord?.symptoms ?? [],
+      moodSymptoms: initialRecord?.moodSymptoms ?? [],
       sleepStart: initialSleepTimes.start,
       sleepEnd: initialSleepTimes.end,
       sleepOnset: initialRecord?.sleepOnset ?? null,
@@ -284,6 +301,7 @@ export const DailyRecordScreen = forwardRef<
       moodNoon,
       moodNight,
       symptoms,
+      moodSymptoms,
       sleepStart,
       sleepEnd,
       sleepOnset,
@@ -300,6 +318,9 @@ export const DailyRecordScreen = forwardRef<
 
   const toggleSymptom = (s: string) =>
     setSymptoms((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
+
+  const toggleMoodSymptom = (s: string) =>
+    setMoodSymptoms((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
 
   const handleAiAnalyze = async () => {
     if (!aiDiaryText.trim()) return
@@ -319,6 +340,7 @@ export const DailyRecordScreen = forwardRef<
         moodNoon: Mood | null
         moodNight: Mood | null
         symptoms: string[]
+        moodSymptoms: string[]
         sleepStart: string | null
         sleepEnd: string | null
         sleepHours: number | null
@@ -338,6 +360,9 @@ export const DailyRecordScreen = forwardRef<
       if (r.moodNight !== null) setMoodNight(r.moodNight)
       if (r.symptoms.length > 0) {
         setSymptoms((prev) => Array.from(new Set([...prev, ...r.symptoms])))
+      }
+      if (r.moodSymptoms.length > 0) {
+        setMoodSymptoms((prev) => Array.from(new Set([...prev, ...r.moodSymptoms])))
       }
       if (r.sleepStart && r.sleepEnd) {
         setSleepStart(snapToQuarterHour(r.sleepStart))
@@ -377,10 +402,11 @@ export const DailyRecordScreen = forwardRef<
     if (!saved || repMood === null) return null
     const shortSleep = sleepHours !== null && sleepHours < 5
     const crisisFlag = suicidalIdeation === true || selfHarm === true
-    const tired = repMood <= 2 || shortSleep || symptoms.length >= 3 || crisisFlag
-    const alert = crisisFlag || (repMood <= 2 && (shortSleep || symptoms.length >= 3))
+    const symptomCount = symptoms.length + moodSymptoms.length
+    const tired = repMood <= 2 || shortSleep || symptomCount >= 3 || crisisFlag
+    const alert = crisisFlag || (repMood <= 2 && (shortSleep || symptomCount >= 3))
     return { tired, alert, crisisFlag }
-  }, [saved, repMood, sleepHours, symptoms, suicidalIdeation, selfHarm])
+  }, [saved, repMood, sleepHours, symptoms, moodSymptoms, suicidalIdeation, selfHarm])
 
   const performSave = () => {
     if (!hasMood) return
@@ -391,6 +417,7 @@ export const DailyRecordScreen = forwardRef<
         moodNoon,
         moodNight,
         symptoms,
+        moodSymptoms,
         sleepStart,
         sleepEnd,
         sleepOnset,
@@ -412,6 +439,7 @@ export const DailyRecordScreen = forwardRef<
       moodNoon,
       moodNight,
       symptoms,
+      moodSymptoms,
       sleepStart: sleepStart || null,
       sleepEnd: sleepEnd || null,
       sleepHours,
@@ -551,6 +579,17 @@ export const DailyRecordScreen = forwardRef<
           <MoodPicker label="朝" value={moodMorning} onChange={setMoodMorning} />
           <MoodPicker label="昼" value={moodNoon} onChange={setMoodNoon} />
           <MoodPicker label="夜" value={moodNight} onChange={setMoodNight} />
+        </div>
+      </Section>
+
+      {/* Mood symptoms */}
+      <Section title="気分の症状" icon={<Brain className="size-4.5 text-primary" />}>
+        <div className="flex flex-wrap gap-2">
+          {MOOD_SYMPTOMS.map((s) => (
+            <Chip key={s} active={moodSymptoms.includes(s)} onClick={() => toggleMoodSymptom(s)}>
+              {s}
+            </Chip>
+          ))}
         </div>
       </Section>
 

@@ -104,6 +104,53 @@ export default function Page() {
     })
   }
 
+  const handleImportRecords = async (imported: DailyRecord[]): Promise<number> => {
+    if (!userId) return 0
+    setRecordError(null)
+    // 同じ日付が既にある場合は更新、なければ新規作成。1件のCSV内に同じ日付が重複していても
+    // 2件目以降は直前の結果を上書き更新するようにして、同日レコードが重複しないようにする。
+    const idByDay = new Map<string, string>()
+    for (const r of records) if (r.id) idByDay.set(dayKey(r.date), r.id)
+    let successCount = 0
+    for (const r of imported) {
+      const key = dayKey(r.date)
+      const existingId = idByDay.get(key)
+      if (existingId) {
+        const { data, error } = await supabase
+          .from('daily_records')
+          .update(recordToRow(r, userId))
+          .eq('id', existingId)
+          .select()
+          .single()
+        if (error) {
+          console.error('Failed to update daily record during import', error)
+          continue
+        }
+        const saved = recordFromRow(data)
+        setRecords((prev) => prev.map((x) => (x.id === saved.id ? saved : x)))
+        successCount++
+      } else {
+        const { data, error } = await supabase
+          .from('daily_records')
+          .insert(recordToRow(r, userId))
+          .select()
+          .single()
+        if (error) {
+          console.error('Failed to insert daily record during import', error)
+          continue
+        }
+        const saved = recordFromRow(data)
+        if (saved.id) idByDay.set(key, saved.id)
+        setRecords((prev) => {
+          const withoutSameDay = prev.filter((x) => dayKey(x.date) !== dayKey(saved.date))
+          return [saved, ...withoutSameDay]
+        })
+        successCount++
+      }
+    }
+    return successCount
+  }
+
   useEffect(() => {
     const {
       data: { subscription },
@@ -172,6 +219,7 @@ export default function Page() {
             setPatient(null)
             setPatientRecords([])
           }}
+          onImportRecords={handleImportRecords}
         />
       )}
     </main>
