@@ -1,7 +1,20 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Plus, Moon, NotebookPen, Pill, Pencil, Droplets, ChevronDown, Download, Upload, Loader2 } from 'lucide-react'
+import {
+  Plus,
+  Moon,
+  NotebookPen,
+  Pill,
+  Pencil,
+  Droplets,
+  ChevronDown,
+  Download,
+  Upload,
+  Loader2,
+  HelpCircle,
+  X,
+} from 'lucide-react'
 import {
   averageMood,
   dayMoodEntries,
@@ -9,6 +22,8 @@ import {
   moodMeta,
   recordsToCSV,
   parseRecordsCSV,
+  sampleRecordsCSV,
+  CSV_FIELD_INFO,
   type DailyRecord,
 } from '@/lib/health'
 import { cn } from '@/lib/utils'
@@ -137,6 +152,86 @@ export function RecordCard({ record, onEdit }: { record: DailyRecord; onEdit?: (
   )
 }
 
+/** CSVインポートの書き方を説明するモーダル。列の並び・書式をCSV_FIELD_INFOから表示し、サンプルCSVをダウンロードできる。 */
+function CsvManualSheet({ onClose }: { onClose: () => void }) {
+  const handleDownloadSample = () => {
+    const csv = sampleRecordsCSV()
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'サンプル_体調記録.csv'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center bg-foreground/30 backdrop-blur-[2px]"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="mx-auto flex max-h-[85vh] w-full max-w-md flex-col rounded-t-3xl border border-border bg-background shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <h2 className="text-lg font-extrabold text-foreground">CSVインポートの書き方</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="閉じる"
+            className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+          >
+            <X className="size-4.5" />
+          </button>
+        </div>
+        <div className="overflow-y-auto px-5 py-4">
+          <ul className="mb-4 flex flex-col gap-1.5 text-xs leading-relaxed text-muted-foreground">
+            <li>・1行目は見出し行です。列の名前は下の表の通りにしてください。</li>
+            <li>・「日付」は必須です。日付が正しく読み取れない行は取り込まれません。</li>
+            <li>・同じ日付の行が既にある場合は、後から取り込んだ内容で上書きされます。</li>
+            <li>・空欄はすべて「未記録」として扱われます。</li>
+          </ul>
+          <div className="overflow-x-auto rounded-2xl border border-border">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-border bg-muted/60">
+                  <th className="px-3 py-2 font-semibold text-foreground">項目名</th>
+                  <th className="px-3 py-2 font-semibold text-foreground">書き方</th>
+                  <th className="px-3 py-2 font-semibold text-foreground">例</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CSV_FIELD_INFO.map((c) => (
+                  <tr key={c.header} className="border-b border-border last:border-0">
+                    <td className="px-3 py-2 font-semibold text-foreground">{c.header}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{c.note}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{c.example || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="border-t border-border px-5 py-4">
+          <button
+            type="button"
+            onClick={handleDownloadSample}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3 text-sm font-semibold text-foreground transition-all hover:bg-muted active:scale-[0.98]"
+          >
+            <Download className="size-4" />
+            サンプルCSVをダウンロード
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function RecordListScreen({
   records,
   onNew,
@@ -157,6 +252,7 @@ export function RecordListScreen({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
   const [importMessage, setImportMessage] = useState<string | null>(null)
+  const [showCsvManual, setShowCsvManual] = useState(false)
 
   const handleDownload = () => {
     const csv = recordsToCSV(records)
@@ -227,6 +323,16 @@ export function RecordListScreen({
             {importing ? 'インポート中…' : 'CSVインポート'}
           </button>
         )}
+        {onImportRecords && (
+          <button
+            type="button"
+            onClick={() => setShowCsvManual(true)}
+            aria-label="CSVインポートの書き方"
+            className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-border bg-card text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-[0.98]"
+          >
+            <HelpCircle className="size-4.5" />
+          </button>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -238,6 +344,7 @@ export function RecordListScreen({
       {importMessage && (
         <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">{importMessage}</p>
       )}
+      {showCsvManual && <CsvManualSheet onClose={() => setShowCsvManual(false)} />}
 
       {sorted.length === 0 ? (
         <div className="mt-6 flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border bg-card/60 px-6 py-12 text-center">

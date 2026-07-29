@@ -444,58 +444,66 @@ export function generateTalkingPoints(records: DailyRecord[]): string[] {
   return points.slice(0, 5)
 }
 
-const CSV_COLUMNS = [
-  'date',
-  'moodMorning',
-  'moodNoon',
-  'moodNight',
-  'symptoms',
-  'moodSymptoms',
-  'sleepStart',
-  'sleepEnd',
-  'sleepHours',
-  'sleepOnset',
-  'nightWaking',
-  'appetite',
-  'exercise',
-  'bath',
-  'medication',
-  'suicidalIdeation',
-  'selfHarm',
-  'period',
-  'memo',
-] as const
+/**
+ * CSVの列定義（日本語ヘッダー）。ここが列の並び順・書き方の唯一の定義元で、
+ * recordsToCSV/parseRecordsCSV と、インポート方法の案内（CsvManualSheet等）の両方から参照する。
+ */
+export const CSV_FIELD_INFO: { header: string; note: string; example: string }[] = [
+  { header: '日付', note: '必須。YYYY-MM-DD形式', example: '2026-07-28' },
+  { header: '朝の気分', note: `未記録は空欄。候補: ${MOODS.map((m) => m.label).join('、')}`, example: 'ふつう' },
+  { header: '昼の気分', note: `未記録は空欄。候補: ${MOODS.map((m) => m.label).join('、')}`, example: 'ふつう' },
+  { header: '夜の気分', note: `未記録は空欄。候補: ${MOODS.map((m) => m.label).join('、')}`, example: '良い' },
+  { header: '体の症状', note: `複数は「、」区切り。候補: ${SYMPTOMS.join('、')}`, example: '頭痛、だるさ' },
+  { header: '気分の症状', note: `複数は「、」区切り。候補: ${MOOD_SYMPTOMS.join('、')}`, example: '不安感が強い' },
+  { header: '就寝時刻', note: 'HH:MM形式（24時間表記）', example: '23:30' },
+  { header: '起床時刻', note: 'HH:MM形式（24時間表記）', example: '07:00' },
+  { header: '睡眠時間', note: '数値のみ（時間、単位は不要）', example: '7.5' },
+  { header: '入眠の早さ', note: `候補: ${SLEEP_ONSET.join('、')}`, example: '普通' },
+  { header: '途中で目が覚めた', note: 'あり・なしのいずれか', example: 'なし' },
+  { header: '食欲', note: `候補: ${APPETITE.join('、')}`, example: '普通' },
+  { header: '運動', note: `候補: ${EXERCISE.join('、')}`, example: 'あり' },
+  { header: '入浴', note: 'あり・なしのいずれか', example: 'あり' },
+  { header: '服薬', note: 'あり・なしのいずれか', example: 'なし' },
+  { header: '希死念慮', note: 'あり・なしのいずれか', example: '' },
+  { header: '自傷', note: 'あり・なしのいずれか', example: '' },
+  { header: '生理', note: 'あり・なしのいずれか', example: '' },
+  { header: 'メモ', note: '自由記述', example: '' },
+]
 
 function csvEscape(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 
 function boolToCsv(v: boolean | null): string {
-  return v === null ? '' : v ? 'true' : 'false'
+  return v === null ? '' : v ? 'あり' : 'なし'
 }
 
 function boolFromCsv(v: string): boolean | null {
-  if (v === 'true') return true
-  if (v === 'false') return false
+  const t = v.trim()
+  if (t === 'あり') return true
+  if (t === 'なし') return false
   return null
 }
 
-function moodFromCsv(v: string): Mood | null {
-  const n = Number(v)
-  return Number.isInteger(n) && n >= 1 && n <= 5 ? (n as Mood) : null
+function moodToCsv(v: Mood | null): string {
+  return v === null ? '' : moodMeta(v).label
 }
 
-/** リスト項目は "|" 区切り。メモ等は必要に応じて引用符でエスケープする（RFC4180準拠）。 */
+function moodFromCsv(v: string): Mood | null {
+  return MOODS.find((m) => m.label === v.trim())?.value ?? null
+}
+
+/** 複数選択項目は "、" 区切り。値に読点以外のカンマ・改行等があれば引用符でエスケープする（RFC4180準拠）。 */
 export function recordsToCSV(records: DailyRecord[]): string {
   const sorted = [...records].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
   const lines = sorted.map((r) =>
     [
       dayKey(r.date),
-      r.moodMorning ?? '',
-      r.moodNoon ?? '',
-      r.moodNight ?? '',
-      r.symptoms.join('|'),
-      r.moodSymptoms.join('|'),
+      moodToCsv(r.moodMorning),
+      moodToCsv(r.moodNoon),
+      moodToCsv(r.moodNight),
+      r.symptoms.join('、'),
+      r.moodSymptoms.join('、'),
       r.sleepStart ?? '',
       r.sleepEnd ?? '',
       r.sleepHours ?? '',
@@ -513,7 +521,13 @@ export function recordsToCSV(records: DailyRecord[]): string {
       .map((v) => csvEscape(String(v)))
       .join(','),
   )
-  return '﻿' + [CSV_COLUMNS.join(','), ...lines].join('\r\n')
+  return '﻿' + [CSV_FIELD_INFO.map((c) => c.header).join(','), ...lines].join('\r\n')
+}
+
+/** CSVインポートの書式を示すサンプル（ヘッダー＋記入例1行）。 */
+export function sampleRecordsCSV(): string {
+  const row = CSV_FIELD_INFO.map((c) => csvEscape(c.example)).join(',')
+  return '﻿' + [CSV_FIELD_INFO.map((c) => c.header).join(','), row].join('\r\n')
 }
 
 /** 引用符・改行・カンマを含むフィールドに対応した簡易CSVパーサ（RFC4180準拠）。 */
@@ -564,7 +578,7 @@ export function parseRecordsCSV(text: string): DailyRecord[] {
   if (rows.length === 0) return []
   const header = rows[0].map((h) => h.trim())
   const colIndex = (col: string) => header.indexOf(col)
-  if (colIndex('date') === -1) return []
+  if (colIndex('日付') === -1) return []
 
   const get = (row: string[], col: string) => {
     const i = colIndex(col)
@@ -573,33 +587,33 @@ export function parseRecordsCSV(text: string): DailyRecord[] {
 
   const records: DailyRecord[] = []
   for (const row of rows.slice(1)) {
-    const dateStr = get(row, 'date').trim()
+    const dateStr = get(row, '日付').trim()
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue
-    const sleepHoursStr = get(row, 'sleepHours').trim()
+    const sleepHoursStr = get(row, '睡眠時間').trim()
     const sleepHoursNum = Number(sleepHoursStr)
-    const sleepOnsetVal = get(row, 'sleepOnset').trim()
-    const appetiteVal = get(row, 'appetite').trim()
-    const exerciseVal = get(row, 'exercise').trim()
+    const sleepOnsetVal = get(row, '入眠の早さ').trim()
+    const appetiteVal = get(row, '食欲').trim()
+    const exerciseVal = get(row, '運動').trim()
     records.push({
       date: isoFromDateInput(dateStr),
-      moodMorning: moodFromCsv(get(row, 'moodMorning')),
-      moodNoon: moodFromCsv(get(row, 'moodNoon')),
-      moodNight: moodFromCsv(get(row, 'moodNight')),
-      symptoms: get(row, 'symptoms').split('|').map((s) => s.trim()).filter(Boolean),
-      moodSymptoms: get(row, 'moodSymptoms').split('|').map((s) => s.trim()).filter(Boolean),
-      sleepStart: get(row, 'sleepStart').trim() || null,
-      sleepEnd: get(row, 'sleepEnd').trim() || null,
+      moodMorning: moodFromCsv(get(row, '朝の気分')),
+      moodNoon: moodFromCsv(get(row, '昼の気分')),
+      moodNight: moodFromCsv(get(row, '夜の気分')),
+      symptoms: get(row, '体の症状').split('、').map((s) => s.trim()).filter(Boolean),
+      moodSymptoms: get(row, '気分の症状').split('、').map((s) => s.trim()).filter(Boolean),
+      sleepStart: get(row, '就寝時刻').trim() || null,
+      sleepEnd: get(row, '起床時刻').trim() || null,
       sleepHours: sleepHoursStr && Number.isFinite(sleepHoursNum) ? sleepHoursNum : null,
       sleepOnset: (SLEEP_ONSET as readonly string[]).includes(sleepOnsetVal) ? sleepOnsetVal : null,
-      nightWaking: boolFromCsv(get(row, 'nightWaking')),
+      nightWaking: boolFromCsv(get(row, '途中で目が覚めた')),
       appetite: (APPETITE as readonly string[]).includes(appetiteVal) ? appetiteVal : null,
       exercise: (EXERCISE as readonly string[]).includes(exerciseVal) ? exerciseVal : null,
-      bath: boolFromCsv(get(row, 'bath')),
-      medication: boolFromCsv(get(row, 'medication')),
-      suicidalIdeation: boolFromCsv(get(row, 'suicidalIdeation')),
-      selfHarm: boolFromCsv(get(row, 'selfHarm')),
-      period: boolFromCsv(get(row, 'period')),
-      memo: get(row, 'memo'),
+      bath: boolFromCsv(get(row, '入浴')),
+      medication: boolFromCsv(get(row, '服薬')),
+      suicidalIdeation: boolFromCsv(get(row, '希死念慮')),
+      selfHarm: boolFromCsv(get(row, '自傷')),
+      period: boolFromCsv(get(row, '生理')),
+      memo: get(row, 'メモ'),
     })
   }
   return records
