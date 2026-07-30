@@ -83,11 +83,18 @@ export function RecordCard({ record, onEdit }: { record: DailyRecord; onEdit?: (
                 {record.sleepHours}時間
               </span>
             )}
-            {record.medication && (
+            {record.medications.length > 0 ? (
               <span className="flex items-center gap-1">
                 <Pill className="size-3.5" />
-                服薬あり
+                {record.medications.join('、')}
               </span>
+            ) : (
+              record.medication && (
+                <span className="flex items-center gap-1">
+                  <Pill className="size-3.5" />
+                  服薬あり
+                </span>
+              )
             )}
             {record.period && (
               <span className="flex items-center gap-1">

@@ -67,6 +67,10 @@ export type Profile = {
   freeNote: string
   trackPeriod: boolean
   accountType: AccountType
+  /** ユーザーが自分で追加した服薬・体の症状・気分の症状の候補。一度追加すると翌日以降も選択肢として使える。 */
+  customMedications: string[]
+  customSymptoms: string[]
+  customMoodSymptoms: string[]
 }
 
 /** Period tracking is offered only for these genders, and can be turned off in profile settings. */
@@ -91,6 +95,7 @@ export type DailyRecord = {
   exercise: string | null
   bath: boolean | null
   medication: boolean | null
+  medications: string[]
   suicidalIdeation: boolean | null
   selfHarm: boolean | null
   period: boolean | null
@@ -181,6 +186,9 @@ export const DEFAULT_PROFILE: Profile = {
   freeNote: '',
   trackPeriod: true,
   accountType: 'self',
+  customMedications: [],
+  customSymptoms: [],
+  customMoodSymptoms: [],
 }
 
 export function formatToday(): string {
@@ -253,6 +261,9 @@ export type ProfileRow = {
   free_note: string
   track_period: boolean
   account_type: string
+  custom_medications: string[]
+  custom_symptoms: string[]
+  custom_mood_symptoms: string[]
 }
 
 export function profileFromRow(row: ProfileRow): Profile {
@@ -266,6 +277,9 @@ export function profileFromRow(row: ProfileRow): Profile {
     freeNote: row.free_note,
     trackPeriod: row.track_period ?? true,
     accountType: row.account_type === 'guardian' ? 'guardian' : 'self',
+    customMedications: row.custom_medications ?? [],
+    customSymptoms: row.custom_symptoms ?? [],
+    customMoodSymptoms: row.custom_mood_symptoms ?? [],
   }
 }
 
@@ -281,6 +295,9 @@ export function profileToRow(profile: Profile, userId: string): ProfileRow {
     free_note: profile.freeNote,
     track_period: profile.trackPeriod,
     account_type: profile.accountType,
+    custom_medications: profile.customMedications,
+    custom_symptoms: profile.customSymptoms,
+    custom_mood_symptoms: profile.customMoodSymptoms,
   }
 }
 
@@ -302,6 +319,7 @@ export type DailyRecordRow = {
   exercise: string | null
   bath: boolean | null
   medication: boolean | null
+  medications: string[]
   suicidal_ideation: boolean | null
   self_harm: boolean | null
   period: boolean | null
@@ -326,6 +344,7 @@ export function recordFromRow(row: DailyRecordRow): DailyRecord {
     exercise: row.exercise,
     bath: row.bath,
     medication: row.medication,
+    medications: row.medications ?? [],
     suicidalIdeation: row.suicidal_ideation,
     selfHarm: row.self_harm,
     period: row.period,
@@ -351,6 +370,7 @@ export function recordToRow(record: DailyRecord, userId: string) {
     exercise: record.exercise,
     bath: record.bath,
     medication: record.medication,
+    medications: record.medications,
     suicidal_ideation: record.suicidalIdeation,
     self_harm: record.selfHarm,
     period: record.period,
@@ -463,7 +483,7 @@ export const CSV_FIELD_INFO: { header: string; note: string; example: string }[]
   { header: '食欲', note: `候補: ${APPETITE.join('、')}`, example: '普通' },
   { header: '運動', note: `候補: ${EXERCISE.join('、')}`, example: 'あり' },
   { header: '入浴', note: 'あり・なしのいずれか', example: 'あり' },
-  { header: '服薬', note: 'あり・なしのいずれか', example: 'なし' },
+  { header: '服薬', note: '飲んだ薬の名前。複数は「、」区切り（未記録は空欄）', example: '頭痛薬' },
   { header: '希死念慮', note: 'あり・なしのいずれか', example: '' },
   { header: '自傷', note: 'あり・なしのいずれか', example: '' },
   { header: '生理', note: 'あり・なしのいずれか', example: '' },
@@ -512,7 +532,7 @@ export function recordsToCSV(records: DailyRecord[]): string {
       r.appetite ?? '',
       r.exercise ?? '',
       boolToCsv(r.bath),
-      boolToCsv(r.medication),
+      r.medications.join('、'),
       boolToCsv(r.suicidalIdeation),
       boolToCsv(r.selfHarm),
       boolToCsv(r.period),
@@ -594,6 +614,7 @@ export function parseRecordsCSV(text: string): DailyRecord[] {
     const sleepOnsetVal = get(row, '入眠の早さ').trim()
     const appetiteVal = get(row, '食欲').trim()
     const exerciseVal = get(row, '運動').trim()
+    const medicationsVal = get(row, '服薬').split('、').map((s) => s.trim()).filter(Boolean)
     records.push({
       date: isoFromDateInput(dateStr),
       moodMorning: moodFromCsv(get(row, '朝の気分')),
@@ -609,7 +630,8 @@ export function parseRecordsCSV(text: string): DailyRecord[] {
       appetite: (APPETITE as readonly string[]).includes(appetiteVal) ? appetiteVal : null,
       exercise: (EXERCISE as readonly string[]).includes(exerciseVal) ? exerciseVal : null,
       bath: boolFromCsv(get(row, '入浴')),
-      medication: boolFromCsv(get(row, '服薬')),
+      medication: medicationsVal.length > 0 ? true : null,
+      medications: medicationsVal,
       suicidalIdeation: boolFromCsv(get(row, '希死念慮')),
       selfHarm: boolFromCsv(get(row, '自傷')),
       period: boolFromCsv(get(row, '生理')),

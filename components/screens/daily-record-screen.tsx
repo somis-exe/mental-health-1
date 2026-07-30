@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays,
   Moon,
@@ -21,6 +21,7 @@ import {
   Sparkles,
   Loader2,
   Brain,
+  Plus,
 } from 'lucide-react'
 import { Chip, Section, SelectPill, LeaveConfirmSheet } from '@/components/ui-kit'
 import {
@@ -78,6 +79,102 @@ function MoodPicker({
   )
 }
 
+/**
+ * あらかじめ用意された候補（options）に加え、その場で自分だけの候補を追加できるチップ選択UI。
+ * 追加した候補は onAddCustom 経由でプロフィールに保存され、翌日以降も選択肢として残る。
+ */
+function CustomChipPicker({
+  options,
+  selected,
+  onToggle,
+  onAddCustom,
+  addPlaceholder = '追加する',
+}: {
+  options: string[]
+  selected: string[]
+  onToggle: (value: string) => void
+  onAddCustom?: (value: string) => void
+  addPlaceholder?: string
+}) {
+  const [adding, setAdding] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  // Guards against submit() firing twice for one action: pressing Enter closes the input,
+  // and removing a focused input from the DOM can re-fire this same handler via blur.
+  const submittedRef = useRef(false)
+
+  const submit = () => {
+    if (submittedRef.current) return
+    submittedRef.current = true
+    const value = draft.trim()
+    if (value) {
+      if (!options.includes(value) && onAddCustom) onAddCustom(value)
+      if (!selected.includes(value)) onToggle(value)
+    }
+    setDraft('')
+    setAdding(false)
+  }
+
+  const startAdding = () => {
+    submittedRef.current = false
+    setAdding(true)
+  }
+
+  const cancel = () => {
+    submittedRef.current = true
+    setDraft('')
+    setAdding(false)
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((o) => (
+        <Chip key={o} active={selected.includes(o)} onClick={() => onToggle(o)}>
+          {o}
+        </Chip>
+      ))}
+      {onAddCustom &&
+        (adding ? (
+          <div className="flex items-center gap-1 rounded-full border border-primary/40 bg-background py-1 pl-3 pr-1">
+            <input
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={submit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  submit()
+                } else if (e.key === 'Escape') {
+                  cancel()
+                }
+              }}
+              placeholder={addPlaceholder}
+              className="w-24 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={submit}
+              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+            >
+              <Check className="size-3.5" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={startAdding}
+            className="flex items-center gap-1 rounded-full border border-dashed border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-all hover:border-primary/40 hover:text-foreground active:scale-[0.97]"
+          >
+            <Plus className="size-3.5" />
+            追加
+          </button>
+        ))}
+    </div>
+  )
+}
+
 function Toggle({
   value,
   onChange,
@@ -110,7 +207,8 @@ function ReferencePanel({ record, dateLabel }: { record: DailyRecord | null; dat
     if (record.appetite) items.push(`食欲: ${record.appetite}`)
     if (record.exercise) items.push(`運動: ${record.exercise}`)
     if (record.bath !== null) items.push(`入浴: ${record.bath ? 'した' : 'していない'}`)
-    if (record.medication !== null) items.push(`服薬: ${record.medication ? 'あり' : 'なし'}`)
+    if (record.medications.length > 0) items.push(`服薬: ${record.medications.join('、')}`)
+    else if (record.medication !== null) items.push(`服薬: ${record.medication ? 'あり' : 'なし'}`)
   }
   return (
     <div className="rounded-3xl border border-border bg-card p-3">
@@ -196,6 +294,10 @@ export const DailyRecordScreen = forwardRef<
     showPeriod?: boolean
     mode?: 'self' | 'guardian'
     referenceRecord?: DailyRecord | null
+    customSymptoms?: string[]
+    customMoodSymptoms?: string[]
+    customMedications?: string[]
+    onAddCustomOption?: (category: 'symptoms' | 'moodSymptoms' | 'medications', value: string) => void
     onSave: (r: DailyRecord) => void
     onBack?: () => void
     onGoToHospitalSearch?: () => void
@@ -207,6 +309,10 @@ export const DailyRecordScreen = forwardRef<
     showPeriod = false,
     mode = 'self',
     referenceRecord = null,
+    customSymptoms = [],
+    customMoodSymptoms = [],
+    customMedications = [],
+    onAddCustomOption,
     onSave,
     onBack,
     onGoToHospitalSearch,
@@ -221,6 +327,16 @@ export const DailyRecordScreen = forwardRef<
   const [moodNight, setMoodNight] = useState<Mood | null>(initialRecord?.moodNight ?? null)
   const [symptoms, setSymptoms] = useState<string[]>(initialRecord?.symptoms ?? [])
   const [moodSymptoms, setMoodSymptoms] = useState<string[]>(initialRecord?.moodSymptoms ?? [])
+  const [medications, setMedications] = useState<string[]>(initialRecord?.medications ?? [])
+  const symptomOptions = useMemo(
+    () => Array.from(new Set([...SYMPTOMS, ...customSymptoms])),
+    [customSymptoms],
+  )
+  const moodSymptomOptions = useMemo(
+    () => Array.from(new Set([...MOOD_SYMPTOMS, ...customMoodSymptoms])),
+    [customMoodSymptoms],
+  )
+  const medicationOptions = useMemo(() => Array.from(new Set(customMedications)), [customMedications])
   const initialSleepTimes =
     initialRecord?.sleepStart && initialRecord?.sleepEnd
       ? { start: snapToQuarterHour(initialRecord.sleepStart), end: snapToQuarterHour(initialRecord.sleepEnd) }
@@ -238,7 +354,7 @@ export const DailyRecordScreen = forwardRef<
   const [appetite, setAppetite] = useState<string | null>(initialRecord?.appetite ?? null)
   const [exercise, setExercise] = useState<string | null>(initialRecord?.exercise ?? null)
   const [bath, setBath] = useState<boolean | null>(initialRecord?.bath ?? null)
-  const [medication, setMedication] = useState<boolean | null>(initialRecord?.medication ?? null)
+  const [medicationFlag, setMedicationFlag] = useState<boolean | null>(initialRecord?.medication ?? null)
   const [suicidalIdeation, setSuicidalIdeation] = useState<boolean | null>(
     initialRecord?.suicidalIdeation ?? null,
   )
@@ -254,6 +370,7 @@ export const DailyRecordScreen = forwardRef<
     moodNight: Mood | null
     symptoms: string[]
     moodSymptoms: string[]
+    medications: string[]
     sleepStart: string
     sleepEnd: string
     sleepOnset: string | null
@@ -275,6 +392,7 @@ export const DailyRecordScreen = forwardRef<
       moodNight: initialRecord?.moodNight ?? null,
       symptoms: initialRecord?.symptoms ?? [],
       moodSymptoms: initialRecord?.moodSymptoms ?? [],
+      medications: initialRecord?.medications ?? [],
       sleepStart: initialSleepTimes.start,
       sleepEnd: initialSleepTimes.end,
       sleepOnset: initialRecord?.sleepOnset ?? null,
@@ -302,6 +420,7 @@ export const DailyRecordScreen = forwardRef<
       moodNight,
       symptoms,
       moodSymptoms,
+      medications,
       sleepStart,
       sleepEnd,
       sleepOnset,
@@ -309,7 +428,7 @@ export const DailyRecordScreen = forwardRef<
       appetite,
       exercise,
       bath,
-      medication,
+      medication: medicationFlag,
       suicidalIdeation,
       selfHarm,
       period,
@@ -321,6 +440,9 @@ export const DailyRecordScreen = forwardRef<
 
   const toggleMoodSymptom = (s: string) =>
     setMoodSymptoms((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
+
+  const toggleMedication = (m: string) =>
+    setMedications((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]))
 
   const handleAiAnalyze = async () => {
     if (!aiDiaryText.trim()) return
@@ -377,7 +499,7 @@ export const DailyRecordScreen = forwardRef<
       if (r.appetite) setAppetite(r.appetite)
       if (r.exercise) setExercise(r.exercise)
       if (r.bath !== null) setBath(r.bath)
-      if (r.medication !== null) setMedication(r.medication)
+      if (r.medication !== null) setMedicationFlag(r.medication)
       if (r.suicidalIdeation !== null) setSuicidalIdeation(r.suicidalIdeation)
       if (r.selfHarm !== null) setSelfHarm(r.selfHarm)
       if (r.memo) setMemo((prev) => (prev ? `${prev}\n${r.memo}` : r.memo))
@@ -418,6 +540,7 @@ export const DailyRecordScreen = forwardRef<
         moodNight,
         symptoms,
         moodSymptoms,
+        medications,
         sleepStart,
         sleepEnd,
         sleepOnset,
@@ -425,7 +548,7 @@ export const DailyRecordScreen = forwardRef<
         appetite,
         exercise,
         bath,
-        medication,
+        medication: medicationFlag,
         suicidalIdeation,
         selfHarm,
         period,
@@ -448,7 +571,8 @@ export const DailyRecordScreen = forwardRef<
       appetite,
       exercise,
       bath,
-      medication,
+      medication: medications.length > 0 ? true : medicationFlag,
+      medications,
       suicidalIdeation,
       selfHarm,
       period,
@@ -584,24 +708,24 @@ export const DailyRecordScreen = forwardRef<
 
       {/* Mood symptoms */}
       <Section title="気分の症状" icon={<Brain className="size-4.5 text-primary" />}>
-        <div className="flex flex-wrap gap-2">
-          {MOOD_SYMPTOMS.map((s) => (
-            <Chip key={s} active={moodSymptoms.includes(s)} onClick={() => toggleMoodSymptom(s)}>
-              {s}
-            </Chip>
-          ))}
-        </div>
+        <CustomChipPicker
+          options={moodSymptomOptions}
+          selected={moodSymptoms}
+          onToggle={toggleMoodSymptom}
+          onAddCustom={onAddCustomOption ? (v) => onAddCustomOption('moodSymptoms', v) : undefined}
+          addPlaceholder="症状の名前"
+        />
       </Section>
 
       {/* Symptoms */}
       <Section title="体調で気になること" icon={<Activity className="size-4.5 text-primary" />}>
-        <div className="flex flex-wrap gap-2">
-          {SYMPTOMS.map((s) => (
-            <Chip key={s} active={symptoms.includes(s)} onClick={() => toggleSymptom(s)}>
-              {s}
-            </Chip>
-          ))}
-        </div>
+        <CustomChipPicker
+          options={symptomOptions}
+          selected={symptoms}
+          onToggle={toggleSymptom}
+          onAddCustom={onAddCustomOption ? (v) => onAddCustomOption('symptoms', v) : undefined}
+          addPlaceholder="症状の名前"
+        />
         {!isGuardian && (
         <div className="mt-5 flex flex-col gap-4 border-t border-border pt-4">
           <p className="text-xs leading-relaxed text-muted-foreground">
@@ -705,7 +829,21 @@ export const DailyRecordScreen = forwardRef<
           <Toggle value={bath} onChange={setBath} labels={['していない', 'した']} />
         </Section>
         <Section title="服薬" icon={<Pill className="size-4.5 text-primary" />}>
-          <Toggle value={medication} onChange={setMedication} labels={['なし', 'あり']} />
+          <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
+            今日飲んだ薬を選んでください。「＋追加」から新しい薬を登録すると、翌日以降も選べるようになります。
+          </p>
+          {medicationOptions.length === 0 && (
+            <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
+              まだ薬が登録されていません。
+            </p>
+          )}
+          <CustomChipPicker
+            options={medicationOptions}
+            selected={medications}
+            onToggle={toggleMedication}
+            onAddCustom={onAddCustomOption ? (v) => onAddCustomOption('medications', v) : undefined}
+            addPlaceholder="薬の名前"
+          />
         </Section>
         {showPeriod && (
           <Section title="生理" icon={<Droplets className="size-4.5 text-primary" />}>

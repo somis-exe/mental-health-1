@@ -112,6 +112,18 @@ export function AppShell({
       ? (patientRecords.find((r) => dayKey(r.date) === dayKey(activeDate)) ?? null)
       : null
 
+  /** 記録画面で「＋追加」された症状・気分の症状・薬を、プロフィールの候補リストに保存する。 */
+  const handleAddCustomOption = (category: 'symptoms' | 'moodSymptoms' | 'medications', value: string) => {
+    const key =
+      category === 'symptoms'
+        ? 'customSymptoms'
+        : category === 'moodSymptoms'
+          ? 'customMoodSymptoms'
+          : 'customMedications'
+    if (profile[key].includes(value)) return
+    onUpdateProfile({ ...profile, [key]: [...profile[key], value] })
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/85 px-5 py-3.5 backdrop-blur-md">
@@ -153,6 +165,10 @@ export function AppShell({
               showPeriod={!isGuardian && periodTrackingEnabled(profile)}
               mode={isGuardian ? 'guardian' : 'self'}
               referenceRecord={referenceRecord}
+              customSymptoms={profile.customSymptoms}
+              customMoodSymptoms={profile.customMoodSymptoms}
+              customMedications={profile.customMedications}
+              onAddCustomOption={handleAddCustomOption}
               onSave={onSaveRecord}
               onBack={() => setRecordView('list')}
               onGoToHospitalSearch={isGuardian ? undefined : () => goToTab('hospital')}
