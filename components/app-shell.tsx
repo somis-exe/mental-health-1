@@ -124,6 +124,17 @@ export function AppShell({
     onUpdateProfile({ ...profile, [key]: [...profile[key], value] })
   }
 
+  /** 記録画面で削除された候補を、プロフィールの候補リストから取り除く。 */
+  const handleRemoveCustomOption = (category: 'symptoms' | 'moodSymptoms' | 'medications', value: string) => {
+    const key =
+      category === 'symptoms'
+        ? 'customSymptoms'
+        : category === 'moodSymptoms'
+          ? 'customMoodSymptoms'
+          : 'customMedications'
+    onUpdateProfile({ ...profile, [key]: profile[key].filter((x) => x !== value) })
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/85 px-5 py-3.5 backdrop-blur-md">
@@ -169,6 +180,7 @@ export function AppShell({
               customMoodSymptoms={profile.customMoodSymptoms}
               customMedications={profile.customMedications}
               onAddCustomOption={handleAddCustomOption}
+              onRemoveCustomOption={handleRemoveCustomOption}
               onSave={onSaveRecord}
               onBack={() => setRecordView('list')}
               onGoToHospitalSearch={isGuardian ? undefined : () => goToTab('hospital')}

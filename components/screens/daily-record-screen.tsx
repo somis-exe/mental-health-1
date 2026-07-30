@@ -22,6 +22,7 @@ import {
   Loader2,
   Brain,
   Plus,
+  X,
 } from 'lucide-react'
 import { Chip, Section, SelectPill, LeaveConfirmSheet } from '@/components/ui-kit'
 import {
@@ -80,20 +81,25 @@ function MoodPicker({
 }
 
 /**
- * あらかじめ用意された候補（options）に加え、その場で自分だけの候補を追加できるチップ選択UI。
- * 追加した候補は onAddCustom 経由でプロフィールに保存され、翌日以降も選択肢として残る。
+ * 固定の候補（presetOptions、削除不可）に加え、その場で自分だけの候補を追加できるチップ選択UI。
+ * 追加した候補（customOptions）は onAddCustom 経由でプロフィールに保存され、翌日以降も選択肢として残る。
+ * customOptions の各チップには削除用の「×」が付き、onRemoveCustom でプロフィールから取り除ける。
  */
 function CustomChipPicker({
-  options,
+  presetOptions = [],
+  customOptions,
   selected,
   onToggle,
   onAddCustom,
+  onRemoveCustom,
   addPlaceholder = '追加する',
 }: {
-  options: string[]
+  presetOptions?: string[]
+  customOptions: string[]
   selected: string[]
   onToggle: (value: string) => void
   onAddCustom?: (value: string) => void
+  onRemoveCustom?: (value: string) => void
   addPlaceholder?: string
 }) {
   const [adding, setAdding] = useState(false)
@@ -108,7 +114,7 @@ function CustomChipPicker({
     submittedRef.current = true
     const value = draft.trim()
     if (value) {
-      if (!options.includes(value) && onAddCustom) onAddCustom(value)
+      if (!presetOptions.includes(value) && !customOptions.includes(value) && onAddCustom) onAddCustom(value)
       if (!selected.includes(value)) onToggle(value)
     }
     setDraft('')
@@ -128,10 +134,38 @@ function CustomChipPicker({
 
   return (
     <div className="flex flex-wrap gap-2">
-      {options.map((o) => (
+      {presetOptions.map((o) => (
         <Chip key={o} active={selected.includes(o)} onClick={() => onToggle(o)}>
           {o}
         </Chip>
+      ))}
+      {customOptions.map((o) => (
+        <span
+          key={o}
+          className={cn(
+            'flex items-center gap-0.5 rounded-full border py-1 pl-4 pr-1.5 text-sm font-medium transition-all',
+            selected.includes(o)
+              ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+              : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
+          )}
+        >
+          <button type="button" onClick={() => onToggle(o)}>
+            {o}
+          </button>
+          {onRemoveCustom && (
+            <button
+              type="button"
+              onClick={() => onRemoveCustom(o)}
+              aria-label={`${o}を削除`}
+              className={cn(
+                'flex size-4.5 shrink-0 items-center justify-center rounded-full transition-colors',
+                selected.includes(o) ? 'hover:bg-primary-foreground/20' : 'hover:bg-muted-foreground/20',
+              )}
+            >
+              <X className="size-3" />
+            </button>
+          )}
+        </span>
       ))}
       {onAddCustom &&
         (adding ? (
@@ -298,6 +332,7 @@ export const DailyRecordScreen = forwardRef<
     customMoodSymptoms?: string[]
     customMedications?: string[]
     onAddCustomOption?: (category: 'symptoms' | 'moodSymptoms' | 'medications', value: string) => void
+    onRemoveCustomOption?: (category: 'symptoms' | 'moodSymptoms' | 'medications', value: string) => void
     onSave: (r: DailyRecord) => void
     onBack?: () => void
     onGoToHospitalSearch?: () => void
@@ -313,6 +348,7 @@ export const DailyRecordScreen = forwardRef<
     customMoodSymptoms = [],
     customMedications = [],
     onAddCustomOption,
+    onRemoveCustomOption,
     onSave,
     onBack,
     onGoToHospitalSearch,
@@ -328,15 +364,22 @@ export const DailyRecordScreen = forwardRef<
   const [symptoms, setSymptoms] = useState<string[]>(initialRecord?.symptoms ?? [])
   const [moodSymptoms, setMoodSymptoms] = useState<string[]>(initialRecord?.moodSymptoms ?? [])
   const [medications, setMedications] = useState<string[]>(initialRecord?.medications ?? [])
-  const symptomOptions = useMemo(
-    () => Array.from(new Set([...SYMPTOMS, ...customSymptoms])),
+  const customSymptomOptions = useMemo(
+    () => Array.from(new Set(customSymptoms.filter((s) => !SYMPTOMS.includes(s)))),
     [customSymptoms],
   )
-  const moodSymptomOptions = useMemo(
-    () => Array.from(new Set([...MOOD_SYMPTOMS, ...customMoodSymptoms])),
+  const customMoodSymptomOptions = useMemo(
+    () => Array.from(new Set(customMoodSymptoms.filter((s) => !MOOD_SYMPTOMS.includes(s)))),
     [customMoodSymptoms],
   )
   const medicationOptions = useMemo(() => Array.from(new Set(customMedications)), [customMedications])
+
+  const removeCustomOption = (category: 'symptoms' | 'moodSymptoms' | 'medications', value: string) => {
+    onRemoveCustomOption?.(category, value)
+    if (category === 'symptoms') setSymptoms((prev) => prev.filter((x) => x !== value))
+    if (category === 'moodSymptoms') setMoodSymptoms((prev) => prev.filter((x) => x !== value))
+    if (category === 'medications') setMedications((prev) => prev.filter((x) => x !== value))
+  }
   const initialSleepTimes =
     initialRecord?.sleepStart && initialRecord?.sleepEnd
       ? { start: snapToQuarterHour(initialRecord.sleepStart), end: snapToQuarterHour(initialRecord.sleepEnd) }
@@ -709,10 +752,12 @@ export const DailyRecordScreen = forwardRef<
       {/* Mood symptoms */}
       <Section title="気分の症状" icon={<Brain className="size-4.5 text-primary" />}>
         <CustomChipPicker
-          options={moodSymptomOptions}
+          presetOptions={MOOD_SYMPTOMS}
+          customOptions={customMoodSymptomOptions}
           selected={moodSymptoms}
           onToggle={toggleMoodSymptom}
           onAddCustom={onAddCustomOption ? (v) => onAddCustomOption('moodSymptoms', v) : undefined}
+          onRemoveCustom={onRemoveCustomOption ? (v) => removeCustomOption('moodSymptoms', v) : undefined}
           addPlaceholder="症状の名前"
         />
       </Section>
@@ -720,10 +765,12 @@ export const DailyRecordScreen = forwardRef<
       {/* Symptoms */}
       <Section title="体調で気になること" icon={<Activity className="size-4.5 text-primary" />}>
         <CustomChipPicker
-          options={symptomOptions}
+          presetOptions={SYMPTOMS}
+          customOptions={customSymptomOptions}
           selected={symptoms}
           onToggle={toggleSymptom}
           onAddCustom={onAddCustomOption ? (v) => onAddCustomOption('symptoms', v) : undefined}
+          onRemoveCustom={onRemoveCustomOption ? (v) => removeCustomOption('symptoms', v) : undefined}
           addPlaceholder="症状の名前"
         />
         {!isGuardian && (
@@ -838,10 +885,11 @@ export const DailyRecordScreen = forwardRef<
             </p>
           )}
           <CustomChipPicker
-            options={medicationOptions}
+            customOptions={medicationOptions}
             selected={medications}
             onToggle={toggleMedication}
             onAddCustom={onAddCustomOption ? (v) => onAddCustomOption('medications', v) : undefined}
+            onRemoveCustom={onRemoveCustomOption ? (v) => removeCustomOption('medications', v) : undefined}
             addPlaceholder="薬の名前"
           />
         </Section>
