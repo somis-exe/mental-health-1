@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, X } from 'lucide-react'
 import { Logo, LeaveConfirmSheet } from '@/components/ui-kit'
 import { BottomNav } from '@/components/bottom-nav'
@@ -70,6 +70,12 @@ export function AppShell({
   const profileRef = useRef<ProfileScreenHandle>(null)
   const recordRef = useRef<DailyRecordScreenHandle>(null)
   const [pendingNav, setPendingNav] = useState<{ target: Screen; from: 'profile' | 'record' } | null>(null)
+
+  // 画面やタブを切り替えたとき、直前の画面（記録の入力画面など）でのスクロール位置が
+  // そのまま残らないよう、表示が切り替わるたびにページ先頭へ戻す。
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [screen, recordView])
 
   const activeRecord = activeDate
     ? (records.find((r) => dayKey(r.date) === dayKey(activeDate)) ?? null)
