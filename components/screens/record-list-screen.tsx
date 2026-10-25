@@ -13,6 +13,7 @@ import {
   Upload,
   Loader2,
   HelpCircle,
+  Sparkles,
   X,
 } from 'lucide-react'
 import {
@@ -27,6 +28,7 @@ import {
   type DailyRecord,
 } from '@/lib/health'
 import { cn } from '@/lib/utils'
+import { MemoImportSheet } from '@/components/memo-import-sheet'
 
 const SLOT_LABELS = { morning: '朝', noon: '昼', night: '夜' } as const
 
@@ -260,6 +262,7 @@ export function RecordListScreen({
   const [importing, setImporting] = useState(false)
   const [importMessage, setImportMessage] = useState<string | null>(null)
   const [showCsvManual, setShowCsvManual] = useState(false)
+  const [showMemoImport, setShowMemoImport] = useState(false)
 
   const handleDownload = () => {
     const csv = recordsToCSV(records)
@@ -348,10 +351,32 @@ export function RecordListScreen({
           onChange={handleFileSelected}
         />
       </div>
+      {onImportRecords && (
+        <button
+          type="button"
+          onClick={() => {
+            setImportMessage(null)
+            setShowMemoImport(true)
+          }}
+          disabled={importing}
+          className="-mt-2 flex items-center justify-center gap-1.5 rounded-2xl border border-primary/30 bg-primary/5 py-2.5 text-[13px] font-semibold text-primary transition-all hover:bg-primary/10 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Sparkles className="size-4" />
+          メモアプリの記録を貼り付けて取り込む（AI）
+        </button>
+      )}
       {importMessage && (
         <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">{importMessage}</p>
       )}
       {showCsvManual && <CsvManualSheet onClose={() => setShowCsvManual(false)} />}
+      {showMemoImport && onImportRecords && (
+        <MemoImportSheet
+          records={records}
+          onImportRecords={onImportRecords}
+          onClose={() => setShowMemoImport(false)}
+          onImported={setImportMessage}
+        />
+      )}
 
       {sorted.length === 0 ? (
         <div className="mt-6 flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border bg-card/60 px-6 py-12 text-center">

@@ -592,6 +592,44 @@ function parseCSVText(text: string): string[][] {
   return rows.filter((r) => !(r.length === 1 && r[0] === ''))
 }
 
+/**
+ * 同じ日の記録2件を1件にまとめる。baseで記録済みの項目はそのまま残し、未記録（null）の項目だけincomingで埋める。
+ * 症状・薬は和集合、メモは重複しなければ改行でつなぐ。idと日付はbaseのものを使う。
+ */
+export function mergeRecords(base: DailyRecord, incoming: DailyRecord): DailyRecord {
+  const union = (a: string[], b: string[]) => Array.from(new Set([...a, ...b]))
+  const memo =
+    !incoming.memo || base.memo.includes(incoming.memo)
+      ? base.memo
+      : base.memo
+        ? `${base.memo}\n${incoming.memo}`
+        : incoming.memo
+  return {
+    id: base.id,
+    date: base.date,
+    moodMorning: base.moodMorning ?? incoming.moodMorning,
+    moodNoon: base.moodNoon ?? incoming.moodNoon,
+    moodNight: base.moodNight ?? incoming.moodNight,
+    symptoms: union(base.symptoms, incoming.symptoms),
+    moodSymptoms: union(base.moodSymptoms, incoming.moodSymptoms),
+    // 就寝・起床・睡眠時間は組で整合している必要があるので、まとめてどちらか一方を採用する。
+    ...(base.sleepStart !== null || base.sleepEnd !== null || base.sleepHours !== null
+      ? { sleepStart: base.sleepStart, sleepEnd: base.sleepEnd, sleepHours: base.sleepHours }
+      : { sleepStart: incoming.sleepStart, sleepEnd: incoming.sleepEnd, sleepHours: incoming.sleepHours }),
+    sleepOnset: base.sleepOnset ?? incoming.sleepOnset,
+    nightWaking: base.nightWaking ?? incoming.nightWaking,
+    appetite: base.appetite ?? incoming.appetite,
+    exercise: base.exercise ?? incoming.exercise,
+    bath: base.bath ?? incoming.bath,
+    medication: base.medication ?? incoming.medication,
+    medications: union(base.medications, incoming.medications),
+    suicidalIdeation: base.suicidalIdeation ?? incoming.suicidalIdeation,
+    selfHarm: base.selfHarm ?? incoming.selfHarm,
+    period: base.period ?? incoming.period,
+    memo,
+  }
+}
+
 /** recordsToCSVが出力した形式のCSVを読み込む。日付が不正な行はスキップする。 */
 export function parseRecordsCSV(text: string): DailyRecord[] {
   const rows = parseCSVText(text)
