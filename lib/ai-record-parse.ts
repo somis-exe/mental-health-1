@@ -135,8 +135,11 @@ export function normalizeParsedFields(parsed: Record<string, unknown>): ParsedRe
 
 export type GeminiJsonResult = { ok: true; value: unknown } | { ok: false; error: string; status: number }
 
-/** GeminiにJSON出力を指定してプロンプトを送り、パース済みの応答を返す。 */
-export async function requestGeminiJson(prompt: string): Promise<GeminiJsonResult> {
+type GeminiPart = { parts: { text: string }[] }
+export type GeminiInput = string | { systemInstruction: GeminiPart; contents: ({ role: 'user' | 'model' } & GeminiPart)[] }
+
+/** GeminiにJSON出力を指定してプロンプト（または会話履歴）を送り、パース済みの応答を返す。 */
+export async function requestGeminiJson(input: GeminiInput): Promise<GeminiJsonResult> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
     return { ok: false, error: 'サーバーにGEMINI_API_KEYが設定されていません。', status: 500 }
@@ -148,7 +151,7 @@ export async function requestGeminiJson(prompt: string): Promise<GeminiJsonResul
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        ...(typeof input === 'string' ? { contents: [{ parts: [{ text: input }] }] } : input),
         generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
       }),
     },

@@ -1,11 +1,12 @@
 'use client'
 
-import { NotebookPen, BarChart3, Hospital, UserCog, UserRound } from 'lucide-react'
+import { NotebookPen, BarChart3, Hospital, MessageCircle, UserCog, UserRound } from 'lucide-react'
 import { type Screen, type AccountType } from '@/lib/health'
 import { cn } from '@/lib/utils'
 
 const SELF_ITEMS: { id: Screen; label: string; icon: typeof NotebookPen }[] = [
   { id: 'record', label: '体調記録', icon: NotebookPen },
+  { id: 'chat', label: 'AI相談', icon: MessageCircle },
   { id: 'report', label: 'レポート', icon: BarChart3 },
   { id: 'hospital', label: '病院検索', icon: Hospital },
   { id: 'profile', label: '基本情報', icon: UserCog },

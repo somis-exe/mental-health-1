@@ -8,6 +8,7 @@ import { DateChoiceSheet } from '@/components/date-choice-sheet'
 import { DailyRecordScreen, type DailyRecordScreenHandle } from '@/components/screens/daily-record-screen'
 import { RecordListScreen } from '@/components/screens/record-list-screen'
 import { ReportScreen } from '@/components/screens/report-screen'
+import { SymptomChatScreen } from '@/components/screens/symptom-chat-screen'
 import { ProfileScreen, type ProfileScreenHandle } from '@/components/screens/profile-screen'
 import { PatientRecordsScreen } from '@/components/screens/patient-records-screen'
 import { CombinedReportScreen } from '@/components/screens/combined-report-screen'
@@ -19,6 +20,7 @@ const SELF_TITLES: Record<Screen, string> = {
   record: '体調記録',
   patient: '本人の記録',
   report: 'レポート',
+  chat: 'AI相談',
   hospital: '病院検索',
   profile: '基本情報',
 }
@@ -27,6 +29,7 @@ const GUARDIAN_TITLES: Record<Screen, string> = {
   record: 'みまもり記録',
   patient: '本人の記録',
   report: '総合レポート',
+  chat: 'AI相談',
   hospital: '病院検索',
   profile: '基本情報',
 }
@@ -67,6 +70,7 @@ export function AppShell({
   const [showDateChoice, setShowDateChoice] = useState(false)
   const [activeDate, setActiveDate] = useState<string | null>(null)
   const [reportVisited, setReportVisited] = useState(false)
+  const [chatVisited, setChatVisited] = useState(false)
   const profileRef = useRef<ProfileScreenHandle>(null)
   const recordRef = useRef<DailyRecordScreenHandle>(null)
   const [pendingNav, setPendingNav] = useState<{ target: Screen; from: 'profile' | 'record' } | null>(null)
@@ -74,7 +78,8 @@ export function AppShell({
   // 画面やタブを切り替えたとき、直前の画面（記録の入力画面など）でのスクロール位置が
   // そのまま残らないよう、表示が切り替わるたびにページ先頭へ戻す。
   useEffect(() => {
-    window.scrollTo(0, 0)
+    // AI相談は会話の続きから見せるため、画面側でスクロール位置を決める。
+    if (screen !== 'chat') window.scrollTo(0, 0)
   }, [screen, recordView])
 
   const activeRecord = activeDate
@@ -103,6 +108,7 @@ export function AppShell({
     }
     if (s === 'record') setRecordView('list')
     if (s === 'report') setReportVisited(true)
+    if (s === 'chat') setChatVisited(true)
     setScreen(s)
   }
 
@@ -211,6 +217,11 @@ export function AppShell({
                 <ReportScreen profile={profile} records={records} />
               </div>
             )}
+        {!isGuardian && chatVisited && (
+          <div className={screen === 'chat' ? '' : 'hidden'}>
+            <SymptomChatScreen records={records} active={screen === 'chat'} />
+          </div>
+        )}
         {screen === 'profile' && (
           <ProfileScreen
             ref={profileRef}
@@ -247,6 +258,7 @@ export function AppShell({
             setPendingNav(null)
             if (target === 'record') setRecordView('list')
             if (target === 'report') setReportVisited(true)
+            if (target === 'chat') setChatVisited(true)
             setScreen(target)
           }}
           onDiscardAndLeave={() => {
@@ -254,6 +266,7 @@ export function AppShell({
             setPendingNav(null)
             if (target === 'record') setRecordView('list')
             if (target === 'report') setReportVisited(true)
+            if (target === 'chat') setChatVisited(true)
             setScreen(target)
           }}
           onCancel={() => setPendingNav(null)}
