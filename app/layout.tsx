@@ -4,15 +4,17 @@ import { M_PLUS_Rounded_1c, Noto_Sans_JP } from 'next/font/google'
 import './globals.css'
 
 const rounded = M_PLUS_Rounded_1c({
-  weight: ['400', '500', '700', '800'],
+  weight: ['800'],
   subsets: ['latin'],
   variable: '--font-rounded',
+  preload: false,
 })
 
 const notoSans = Noto_Sans_JP({
   weight: ['400', '500', '700'],
   subsets: ['latin'],
   variable: '--font-sans-jp',
+  preload: false,
 })
 
 export const metadata: Metadata = {
