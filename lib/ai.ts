@@ -6,7 +6,13 @@
 const MODEL = process.env.CLOUDFLARE_AI_MODEL ?? '@cf/google/gemma-4-26b-a4b-it'
 
 export type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string }
-export type AiJsonResult = { ok: true; value: unknown } | { ok: false; error: string; status: number }
+export type AiJsonResult = { ok: true; value: unknown } | {
+      ok: false
+      error: string
+      status: number
+      /** 応答は届いたがJSONとして読めなかったときの、元の文章。 */
+      raw?: string
+    }
 
 /** 前後に説明文やコードブロックが付いていても、JSONの部分だけを読み取る。 */
 function parseJson(raw: string): unknown {
@@ -16,7 +22,13 @@ function parseJson(raw: string): unknown {
     const start = raw.search(/[{[]/)
     const end = Math.max(raw.lastIndexOf('}'), raw.lastIndexOf(']'))
     if (start < 0 || end <= start) throw new Error('no JSON')
-    return JSON.parse(raw.slice(start, end + 1))
+    const body = raw.slice(start, end + 1)
+    try {
+      return JSON.parse(body)
+    } catch {
+      // 文字列の途中に改行がそのまま入っている場合だけ直して読み直す。
+      return JSON.parse(body.replace(/"(?:[^"\\]|\\[\s\S])*"/g, (s) => s.replace(/\r?\n/g, '\\n').replace(/\t/g, ' ')))
+    }
   }
 }
 
@@ -75,6 +87,6 @@ export async function requestAiJson(
   try {
     return { ok: true, value: parseJson(content) }
   } catch {
-    return { ok: false, error: 'AIの応答を解析できませんでした。もう一度お試しください。', status: 502 }
+    return { ok: false, error: 'AIの応答を解析できませんでした。もう一度お試しください。', status: 502, raw: content }
   }
 }

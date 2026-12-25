@@ -63,19 +63,29 @@ export async function POST(req: Request) {
     const ai = await requestAiJson(
       [
         { role: 'system', content: buildSystemPrompt(buildFacts(records)) },
-        ...messages.map((m) => ({ role: m.role, content: m.text })),
+        // 過去の返事も出力と同じJSONの形で渡す。文章のまま渡すと、AIがまねてJSONで答えなくなる。
+        ...messages.map((m) => ({
+          role: m.role,
+          content: m.role === 'assistant' ? JSON.stringify({ reply: m.text, crisis: false }) : m.text,
+        })),
       ],
       { maxTokens: 1024 },
     )
-    if (!ai.ok) return NextResponse.json({ error: ai.error }, { status: ai.status })
+    // JSONではなく普通の文章で答えたときは、その文章を返事として使う。
+    const plain = !ai.ok && ai.raw && !/[{}]|```/.test(ai.raw) ? ai.raw.trim() : null
+    if (!ai.ok && !plain) return NextResponse.json({ error: ai.error }, { status: ai.status })
 
-    const value = ai.value as { reply?: unknown; crisis?: unknown } | null
+    const value: { reply?: unknown; crisis?: unknown } | null = ai.ok
+      ? (ai.value as { reply?: unknown; crisis?: unknown } | null)
+      : { reply: plain }
     const reply = typeof value?.reply === 'string' ? value.reply.replace(/\*\*/g, '').trim() : ''
     if (!reply) {
       return NextResponse.json({ error: 'AIの応答を解析できませんでした。' }, { status: 502 })
     }
     const support =
       value?.crisis === true ||
+      // 文章で答えたときは crisis の判定が付かないため、返事の内容からも確かめる。
+      (plain !== null && mentionsCrisis(plain)) ||
       messages.some((m) => m.role === 'user' && mentionsCrisis(m.text)) ||
       hasRecentSafetyRecord(records)
     return NextResponse.json({ reply, support })
