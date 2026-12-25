@@ -24,12 +24,14 @@ export function BottomNav({
   active,
   onChange,
   mode = 'self',
+  aiEnabled,
 }: {
   active: Screen
   onChange: (s: Screen) => void
   mode?: AccountType
+  aiEnabled: boolean
 }) {
-  const ITEMS = mode === 'guardian' ? GUARDIAN_ITEMS : SELF_ITEMS
+  const ITEMS = (mode === 'guardian' ? GUARDIAN_ITEMS : SELF_ITEMS).filter((i) => aiEnabled || i.id !== 'chat')
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-md items-center justify-around px-4 pb-6 pt-2">

@@ -5,6 +5,8 @@ import { Sparkles, Loader2, HeartHandshake, UserRound } from 'lucide-react'
 import { Chip, FieldLabel } from '@/components/ui-kit'
 import { CONCERNS, GENDERS, DEFAULT_PROFILE, type Profile, type AccountType } from '@/lib/health'
 import { redeemLinkCode } from '@/lib/links'
+import { LegalLinks } from '@/components/legal-page'
+import { MIN_AGE, ageOf } from '@/lib/age'
 import { cn } from '@/lib/utils'
 
 const YEARS = Array.from({ length: 90 }, (_, i) => String(new Date().getFullYear() - i))
@@ -32,6 +34,9 @@ function DateSelect({
         onChange={(e) => onChange(e.target.value)}
         className="w-full appearance-none rounded-2xl border border-border bg-card py-3.5 pl-4 pr-8 text-sm font-medium text-foreground outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20"
       >
+        <option value="" disabled>
+          {suffix}
+        </option>
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
@@ -49,17 +54,33 @@ function DateSelect({
 export function OnboardingScreen({
   onComplete,
   onEnterApp,
+  onCancel,
 }: {
   onComplete: (p: Profile) => Promise<void>
   onEnterApp: () => void
+  onCancel: () => void
 }) {
-  const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE)
+  const [profile, setProfile] = useState<Profile>({
+    ...DEFAULT_PROFILE,
+    birthYear: '',
+    birthMonth: '',
+    birthDay: '',
+  })
+  const [agreed, setAgreed] = useState(false)
+  const [guardianConfirmed, setGuardianConfirmed] = useState(false)
   const [linkCode, setLinkCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [linkError, setLinkError] = useState<string | null>(null)
   const [profileCreated, setProfileCreated] = useState(false)
 
   const isGuardian = profile.accountType === 'guardian'
+
+  const age = isGuardian ? null : ageOf(profile)
+  const tooYoung = age !== null && age < MIN_AGE
+  const missing = isGuardian
+    ? !guardianConfirmed && '保護者であることの確認にチェックを入れてください'
+    : age === null && '生年月日を選んでください'
+  const blocked = tooYoung || !!missing || !agreed
 
   const update = <K extends keyof Profile>(key: K, val: Profile[K]) =>
     setProfile((p) => ({ ...p, [key]: val }))
@@ -77,7 +98,9 @@ export function OnboardingScreen({
     setLinkError(null)
     try {
       if (!profileCreated) {
-        await onComplete(profile)
+        // 保護者には生年月日を聞かないため、これまでと同じ初期値で保存する。
+        const { birthYear, birthMonth, birthDay } = DEFAULT_PROFILE
+        await onComplete(isGuardian ? { ...profile, birthYear, birthMonth, birthDay } : profile)
         setProfileCreated(true)
       }
       if (isGuardian && linkCode.trim()) {
@@ -112,7 +135,7 @@ export function OnboardingScreen({
         </p>
       </header>
 
-      <div className="flex flex-1 flex-col gap-7 px-6 pb-32 pt-6">
+      <div className="flex flex-1 flex-col gap-7 px-6 pb-8 pt-6">
         <div>
           <FieldLabel>アカウントの種類</FieldLabel>
           <div className="grid grid-cols-2 gap-2">
@@ -203,6 +226,22 @@ export function OnboardingScreen({
               suffix="日"
             />
           </div>
+          {tooYoung && (
+            <div className="mt-3 rounded-2xl border border-border bg-secondary/60 p-4 text-sm leading-relaxed text-foreground">
+              <p className="font-bold">ごめんなさい。今は{MIN_AGE}歳以上の方だけが登録できます。</p>
+              <p className="mt-2">話したいことや、つらいことがあるときは、ここに電話できます。</p>
+              <a href="tel:0120078310" className="mt-3 block rounded-xl bg-card px-3 py-2.5 font-bold">
+                24時間子供SOSダイヤル　0120-0-78310
+                <span className="block text-xs font-normal text-muted-foreground">24時間・無料</span>
+              </a>
+              <a href="tel:0120997777" className="mt-2 block rounded-xl bg-card px-3 py-2.5 font-bold">
+                チャイルドライン　0120-99-7777
+                <span className="block text-xs font-normal text-muted-foreground">
+                  毎日16〜21時・無料（12月29日〜1月3日は休み）
+                </span>
+              </a>
+            </div>
+          )}
         </div>
 
         <div>
@@ -284,13 +323,56 @@ export function OnboardingScreen({
         )}
       </div>
 
+      <div className="flex flex-col gap-3 px-6 pb-44">
+        {isGuardian && (
+          <label className="flex items-start gap-3 text-sm leading-relaxed text-foreground">
+            <input
+              type="checkbox"
+              checked={guardianConfirmed}
+              onChange={(e) => setGuardianConfirmed(e.target.checked)}
+              className="mt-1 size-4.5 shrink-0 accent-primary"
+            />
+            本人の保護者で、18歳以上です
+          </label>
+        )}
+        <label className="flex items-start gap-3 text-sm leading-relaxed text-foreground">
+          <input
+            type="checkbox"
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+            className="mt-1 size-4.5 shrink-0 accent-primary"
+          />
+          <span>
+            <LegalLinks />
+            を読み、体調や服薬などの記録が保存されることを含めて同意します
+          </span>
+        </label>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="mt-2 self-start text-sm font-semibold text-muted-foreground underline"
+        >
+          登録をやめてログアウトする
+        </button>
+      </div>
+
       {/* Sticky footer */}
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-background/85 px-6 pb-7 pt-4 backdrop-blur-md">
+      <div
+        className={cn(
+          'fixed inset-x-0 bottom-0 border-t border-border bg-background/85 px-6 pb-7 pt-4 backdrop-blur-md',
+          tooYoung && 'hidden',
+        )}
+      >
         <div className="mx-auto max-w-md">
+          {blocked && !tooYoung && (
+            <p className="mb-2 text-center text-xs text-muted-foreground">
+              {missing || '規約とプライバシーポリシーへの同意にチェックを入れてください'}
+            </p>
+          )}
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={busy}
+            disabled={busy || blocked}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 text-base font-bold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.99] disabled:opacity-60"
           >
             {busy && <Loader2 className="size-5 animate-spin" />}

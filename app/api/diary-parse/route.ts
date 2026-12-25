@@ -3,8 +3,11 @@ import {
   FIELD_INSTRUCTIONS,
   FIELDS_JSON_SHAPE,
   normalizeParsedFields,
-  requestGeminiJson,
 } from '@/lib/ai-record-parse'
+import { requestAiJson } from '@/lib/ai'
+import { requireAiUser } from '@/lib/ai-access'
+
+export const maxDuration = 60
 
 function buildPrompt(text: string): string {
   return [
@@ -27,6 +30,9 @@ function buildPrompt(text: string): string {
 }
 
 export async function POST(req: Request) {
+  const access = await requireAiUser()
+  if (!access.ok) return access.response
+
   const body = await req.json().catch(() => null)
   const text = typeof body?.text === 'string' ? body.text.trim() : ''
   if (!text) {
@@ -34,7 +40,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const ai = await requestGeminiJson(buildPrompt(text))
+    const ai = await requestAiJson(buildPrompt(text))
     if (!ai.ok) return NextResponse.json({ error: ai.error }, { status: ai.status })
     if (typeof ai.value !== 'object' || ai.value === null) {
       return NextResponse.json({ error: 'AIの応答を解析できませんでした。' }, { status: 502 })
@@ -43,7 +49,7 @@ export async function POST(req: Request) {
     const result = normalizeParsedFields(ai.value as Record<string, unknown>)
     return NextResponse.json({ result })
   } catch (e) {
-    console.error('Gemini request failed', e)
+    console.error('AI request failed', e)
     return NextResponse.json({ error: 'AI解析中にエラーが発生しました。' }, { status: 500 })
   }
 }

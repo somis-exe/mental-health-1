@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
+import { requestAiJson } from '@/lib/ai'
+import { requireAiUser } from '@/lib/ai-access'
 import type { DailyRecord } from '@/lib/health'
 
-const MODEL = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest'
+export const maxDuration = 60
 
 function buildPrompt(records: DailyRecord[], rangeLabel?: string): string {
   const lines = records.map((r) => {
@@ -47,13 +49,8 @@ function buildPrompt(records: DailyRecord[], rangeLabel?: string): string {
 }
 
 export async function POST(req: Request) {
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: 'サーバーにGEMINI_API_KEYが設定されていません。' },
-      { status: 500 },
-    )
-  }
+  const access = await requireAiUser()
+  if (!access.ok) return access.response
 
   const body = await req.json().catch(() => null)
   const records = body?.records as DailyRecord[] | undefined
@@ -64,65 +61,23 @@ export async function POST(req: Request) {
   const prompt = buildPrompt(records, typeof body?.rangeLabel === 'string' ? body.rangeLabel : undefined)
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.4,
-            responseMimeType: 'application/json',
-          },
-        }),
-      },
-    )
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '')
-      console.error('Gemini API error', res.status, errText)
-      const error =
-        res.status === 429
-          ? 'AIの利用上限に達しました。少し時間をおいて再度お試しください。'
-          : `AI要約の取得に失敗しました（エラーコード: ${res.status}）。しばらくしてから再度お試しください。`
-      return NextResponse.json({ error }, { status: 502 })
-    }
-
-    const data = await res.json()
-    const text: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text
-
-    if (!text) {
-      return NextResponse.json({ error: 'AIからの応答が空でした。' }, { status: 502 })
-    }
+    const ai = await requestAiJson(prompt, { temperature: 0.4 })
+    if (!ai.ok) return NextResponse.json({ error: ai.error }, { status: ai.status })
 
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
-    let points: { date: string | null; text: string }[] = []
-    try {
-      const parsed = JSON.parse(text)
-      points = Array.isArray(parsed?.points)
-        ? parsed.points
-            .map((p: unknown) => {
-              if (typeof p === 'string') return { date: null, text: p.trim() }
-              if (p && typeof p === 'object' && typeof (p as { text?: unknown }).text === 'string') {
-                const rawDate = (p as { date?: unknown }).date
-                const date = typeof rawDate === 'string' && DATE_RE.test(rawDate) ? rawDate : null
-                return { date, text: (p as { text: string }).text.trim() }
-              }
-              return null
-            })
-            .filter((p: { date: string | null; text: string } | null): p is { date: string | null; text: string } =>
-              p !== null && p.text.length > 0,
-            )
-        : []
-    } catch {
-      points = text
-        .split('\n')
-        .map((l) => l.replace(/^[-*・\d.)\s]+/, '').trim())
-        .filter(Boolean)
-        .map((t) => ({ date: null, text: t }))
-    }
+    const parsed = ai.value as { points?: unknown } | null
+    const points = (Array.isArray(parsed?.points) ? parsed.points : [])
+      .map((p: unknown): { date: string | null; text: string } | null => {
+        if (typeof p === 'string') return { date: null, text: p.trim() }
+        if (p && typeof p === 'object' && typeof (p as { text?: unknown }).text === 'string') {
+          const rawDate = (p as { date?: unknown }).date
+          const date = typeof rawDate === 'string' && DATE_RE.test(rawDate) ? rawDate : null
+          return { date, text: (p as { text: string }).text.trim() }
+        }
+        return null
+      })
+      .filter((p): p is { date: string | null; text: string } => p !== null && p.text.length > 0)
 
     if (points.length === 0) {
       return NextResponse.json({ error: 'AI要約を生成できませんでした。' }, { status: 502 })
@@ -137,7 +92,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ points: points.slice(0, 8) })
   } catch (e) {
-    console.error('Gemini request failed', e)
+    console.error('AI request failed', e)
     return NextResponse.json({ error: 'AI要約の生成中にエラーが発生しました。' }, { status: 500 })
   }
 }

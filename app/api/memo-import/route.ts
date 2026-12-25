@@ -4,9 +4,12 @@ import {
   FIELDS_JSON_SHAPE,
   asBool,
   normalizeParsedFields,
-  requestGeminiJson,
   type ImportedDay,
 } from '@/lib/ai-record-parse'
+import { requestAiJson } from '@/lib/ai'
+import { requireAiUser } from '@/lib/ai-access'
+
+export const maxDuration = 60
 
 /** 一度に読み取れる文字数の上限。長すぎるとAIの応答が途中で切れるため、超える場合は分けて貼ってもらう。 */
 const MAX_TEXT_LENGTH = 20000
@@ -74,6 +77,9 @@ function normalizeDate(obj: Record<string, unknown>, today: string): string | nu
 }
 
 export async function POST(req: Request) {
+  const access = await requireAiUser()
+  if (!access.ok) return access.response
+
   const body = await req.json().catch(() => null)
   const text = typeof body?.text === 'string' ? body.text.trim() : ''
   const today =
@@ -91,7 +97,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const ai = await requestGeminiJson(buildPrompt(text, today))
+    const ai = await requestAiJson(buildPrompt(text, today), { maxTokens: 16000 })
     if (!ai.ok) return NextResponse.json({ error: ai.error }, { status: ai.status })
 
     const value = ai.value as { days?: unknown } | unknown[] | null
@@ -134,7 +140,7 @@ export async function POST(req: Request) {
     days.sort((a, b) => a.date.localeCompare(b.date))
     return NextResponse.json({ days, skipped })
   } catch (e) {
-    console.error('Gemini request failed', e)
+    console.error('AI request failed', e)
     return NextResponse.json({ error: 'AI解析中にエラーが発生しました。' }, { status: 500 })
   }
 }

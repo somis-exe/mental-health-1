@@ -197,7 +197,7 @@ export function MemoImportSheet({
                 </span>
               </div>
               <p className="text-[11px] leading-relaxed text-muted-foreground">
-                貼り付けた文章は読み取りのためにGemini（Google AI）へ送信されます。
+                貼り付けた文章は読み取りのためにCloudflare（アメリカ）のAIへ送信されます。AIの学習には使われません。
               </p>
               {error && <p className="text-xs leading-relaxed text-destructive">{error}</p>}
             </div>

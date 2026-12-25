@@ -6,6 +6,7 @@ import { Chip, FieldLabel, Section } from '@/components/ui-kit'
 import { PatientLinkSettings, GuardianLinkSettings } from '@/components/link-settings'
 import { CONCERNS, GENDERS, type Profile, type AccountType } from '@/lib/health'
 import { type LinkedPatient } from '@/lib/links'
+import { LegalLinks } from '@/components/legal-page'
 import { cn } from '@/lib/utils'
 
 const YEARS = Array.from({ length: 90 }, (_, i) => String(new Date().getFullYear() - i))
@@ -290,6 +291,10 @@ export const ProfileScreen = forwardRef<
         <LogOut className="size-4" />
         ログアウト
       </button>
+
+      <p className="text-center text-xs text-muted-foreground">
+        <LegalLinks />
+      </p>
     </div>
   )
 })

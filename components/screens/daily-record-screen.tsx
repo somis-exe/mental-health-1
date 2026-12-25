@@ -327,6 +327,7 @@ export const DailyRecordScreen = forwardRef<
     initialRecord?: DailyRecord | null
     showPeriod?: boolean
     mode?: 'self' | 'guardian'
+    aiEnabled: boolean
     referenceRecord?: DailyRecord | null
     customSymptoms?: string[]
     customMoodSymptoms?: string[]
@@ -343,6 +344,7 @@ export const DailyRecordScreen = forwardRef<
     initialRecord,
     showPeriod = false,
     mode = 'self',
+  aiEnabled,
     referenceRecord = null,
     customSymptoms = [],
     customMoodSymptoms = [],
@@ -680,7 +682,7 @@ export const DailyRecordScreen = forwardRef<
       {isGuardian && <ReferencePanel record={referenceRecord} dateLabel={formatRecordDate(date)} />}
 
       {/* AI diary entry */}
-      {!isGuardian && (
+      {!isGuardian && aiEnabled && (
       <div className="rounded-3xl border border-primary/25 bg-primary/[0.05] p-3">
         <button
           type="button"
@@ -707,7 +709,7 @@ export const DailyRecordScreen = forwardRef<
           <div className="mt-3 px-1">
             <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
               今日の体調を日記/箇条書きのように自由に書いてください。
-              AIが自動で入力し、当てはまらない内容はメモに保存します。
+              AIが自動で入力し、当てはまらない内容はメモに保存します。書いた文章はCloudflare（アメリカ）のAIへ送信されます。AIの学習には使われません。
             </p>
             <p className="mb-2 rounded-xl bg-muted/60 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
               例）睡眠p~q時/(夜目が覚める)だるい、気分朝普通、昼落ち着く、夜落ちる、食欲あり、入浴◯、薬×、(運動×)家から出てない

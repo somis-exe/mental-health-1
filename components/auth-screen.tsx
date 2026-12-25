@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import { Mail, Lock, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Logo } from '@/components/ui-kit'
+import { LegalLinks } from '@/components/legal-page'
+import { MIN_AGE } from '@/lib/age'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 
@@ -22,6 +24,7 @@ export function AuthScreen() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [ageConfirmed, setAgeConfirmed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
@@ -32,11 +35,18 @@ export function AuthScreen() {
     setInfo(null)
   }
 
+  const checkAge = () => {
+    if (tab === 'login' || ageConfirmed) return true
+    setError(`登録するには、${MIN_AGE}歳以上であることの確認にチェックを入れてください。`)
+    return false
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setInfo(null)
 
+    if (!checkAge()) return
     if (tab === 'signup' && password !== confirm) {
       setError('パスワードが一致しません。')
       return
@@ -71,6 +81,7 @@ export function AuthScreen() {
   const handleGoogle = async () => {
     setError(null)
     setInfo(null)
+    if (!checkAge()) return
     setLoading(true)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -145,6 +156,18 @@ export function AuthScreen() {
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
             <span>{info}</span>
           </div>
+        )}
+
+        {tab === 'signup' && (
+          <label className="mb-5 flex items-start gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-sm leading-relaxed text-foreground">
+            <input
+              type="checkbox"
+              checked={ageConfirmed}
+              onChange={(e) => setAgeConfirmed(e.target.checked)}
+              className="mt-1 size-4.5 shrink-0 accent-primary"
+            />
+            {MIN_AGE}歳以上です（{MIN_AGE}歳未満の方は、今は登録できません）
+          </label>
         )}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -247,9 +270,9 @@ export function AuthScreen() {
         </button>
 
         <p className="mt-8 text-center text-[11px] leading-relaxed text-muted-foreground">
-          続行することで、利用規約とプライバシーポリシーに
-          <br />
-          同意したものとみなされます。
+          {tab === 'signup' ? '登録の前に、' : ''}
+          <LegalLinks />
+          {tab === 'signup' ? 'をお読みください。' : ''}
         </p>
       </div>
     </div>

@@ -97,7 +97,15 @@ function Highlight({
   )
 }
 
-export function ReportScreen({ profile, records }: { profile: Profile; records: DailyRecord[] }) {
+export function ReportScreen({
+  profile,
+  records,
+  aiEnabled,
+}: {
+  profile: Profile
+  records: DailyRecord[]
+  aiEnabled: boolean
+}) {
   const [range, setRange] = useState<Range>('過去1週間')
   const [fromDate, setFromDate] = useState(isoDaysAgo(14))
   const [toDate, setToDate] = useState(isoDaysAgo(0))
@@ -478,6 +486,7 @@ export function ReportScreen({ profile, records }: { profile: Profile; records: 
           </p>
         ) : (
           <>
+            {aiEnabled && (
             <div className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1">
               <button
                 type="button"
@@ -501,8 +510,9 @@ export function ReportScreen({ profile, records }: { profile: Profile; records: 
                 AI要約
               </button>
             </div>
+            )}
 
-            {supportTab === 'simple' && (
+            {(!aiEnabled || supportTab === 'simple') && (
               <ul className="flex flex-col gap-3">
                 {talkingPoints.map((t, i) => (
                   <li key={i} className="flex gap-2.5 text-sm leading-relaxed text-foreground/85">
@@ -513,10 +523,10 @@ export function ReportScreen({ profile, records }: { profile: Profile; records: 
               </ul>
             )}
 
-            {supportTab === 'ai' && (
+            {aiEnabled && supportTab === 'ai' && (
               <div>
                 <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
-                  記録の選択項目とメモをもとに、Gemini（Google AI）が対象期間の時系列でポイントをまとめます。
+                  記録の選択項目とメモをもとに、AIが対象期間の時系列でポイントをまとめます。記録はCloudflare（アメリカ）のAIへ送信されます。AIの学習には使われません。
                 </p>
 
                 {aiPoints && !isAiStale && (

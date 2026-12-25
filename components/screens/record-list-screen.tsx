@@ -246,12 +246,14 @@ export function RecordListScreen({
   onNew,
   onEdit,
   mode = 'self',
+  aiEnabled,
   onImportRecords,
 }: {
   records: DailyRecord[]
   onNew: () => void
   onEdit: (record: DailyRecord) => void
   mode?: 'self' | 'guardian'
+  aiEnabled: boolean
   onImportRecords?: (records: DailyRecord[]) => Promise<number>
 }) {
   const isGuardian = mode === 'guardian'
@@ -351,7 +353,7 @@ export function RecordListScreen({
           onChange={handleFileSelected}
         />
       </div>
-      {onImportRecords && (
+      {onImportRecords && aiEnabled && (
         <button
           type="button"
           onClick={() => {

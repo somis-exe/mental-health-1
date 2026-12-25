@@ -14,6 +14,7 @@ import { PatientRecordsScreen } from '@/components/screens/patient-records-scree
 import { CombinedReportScreen } from '@/components/screens/combined-report-screen'
 import { HospitalSearchScreen } from '@/components/screens/hospital-search-screen'
 import { type Screen, type Profile, type DailyRecord, dayKey, periodTrackingEnabled } from '@/lib/health'
+import { canUseAi } from '@/lib/age'
 import { type LinkedPatient } from '@/lib/links'
 
 const SELF_TITLES: Record<Screen, string> = {
@@ -64,6 +65,7 @@ export function AppShell({
   onImportRecords?: (records: DailyRecord[]) => Promise<number>
 }) {
   const isGuardian = profile.accountType === 'guardian'
+  const aiEnabled = canUseAi(profile)
   const TITLES = isGuardian ? GUARDIAN_TITLES : SELF_TITLES
   const [screen, setScreen] = useState<Screen>('record')
   const [recordView, setRecordView] = useState<'list' | 'input'>('list')
@@ -177,6 +179,7 @@ export function AppShell({
               onNew={() => setShowDateChoice(true)}
               onEdit={startEditRecord}
               mode={isGuardian ? 'guardian' : 'self'}
+              aiEnabled={aiEnabled}
               onImportRecords={onImportRecords}
             />
           ) : (
@@ -187,6 +190,7 @@ export function AppShell({
               initialRecord={activeRecord}
               showPeriod={!isGuardian && periodTrackingEnabled(profile)}
               mode={isGuardian ? 'guardian' : 'self'}
+              aiEnabled={aiEnabled}
               referenceRecord={referenceRecord}
               customSymptoms={profile.customSymptoms}
               customMoodSymptoms={profile.customMoodSymptoms}
@@ -214,10 +218,10 @@ export function AppShell({
             )
           : (screen === 'report' || reportVisited) && (
               <div className={screen === 'report' ? '' : 'hidden'}>
-                <ReportScreen profile={profile} records={records} />
+                <ReportScreen profile={profile} records={records} aiEnabled={aiEnabled} />
               </div>
             )}
-        {!isGuardian && chatVisited && (
+        {!isGuardian && aiEnabled && chatVisited && (
           <div className={screen === 'chat' ? '' : 'hidden'}>
             <SymptomChatScreen records={records} active={screen === 'chat'} />
           </div>
@@ -273,7 +277,7 @@ export function AppShell({
         />
       )}
 
-      <BottomNav active={screen} onChange={goToTab} mode={profile.accountType} />
+      <BottomNav active={screen} onChange={goToTab} mode={profile.accountType} aiEnabled={aiEnabled} />
     </div>
   )
 }

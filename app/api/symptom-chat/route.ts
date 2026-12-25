@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requestGeminiJson } from '@/lib/ai-record-parse'
+import { requestAiJson } from '@/lib/ai'
+import { requireAiUser } from '@/lib/ai-access'
 import { recordFromRow } from '@/lib/health'
-import { createClient } from '@/lib/supabase/server'
 import {
   CRISIS_REPLY,
   MAX_HISTORY,
@@ -13,6 +13,8 @@ import {
   type ChatMessage,
 } from '@/lib/symptom-chat'
 
+export const maxDuration = 60
+
 function parseMessages(value: unknown): ChatMessage[] | null {
   if (!Array.isArray(value)) return null
   const messages: ChatMessage[] = []
@@ -21,7 +23,7 @@ function parseMessages(value: unknown): ChatMessage[] | null {
     if ((m?.role !== 'user' && m?.role !== 'assistant') || !text) return null
     messages.push({ role: m.role, text: text.slice(0, 2000) })
   }
-  // Geminiの会話履歴は利用者の発言から始める必要がある。
+  // 会話履歴は利用者の発言から始める必要がある。
   while (messages[0]?.role === 'assistant') messages.shift()
   return messages.at(-1)?.role === 'user' ? messages : null
 }
@@ -38,13 +40,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (!user) {
-      return NextResponse.json({ error: 'ログインし直してからお試しください。' }, { status: 401 })
-    }
+    const access = await requireAiUser()
+    if (!access.ok) return access.response
+    const { supabase, userId } = access
 
     // 危険のサインがある発言には、AIの出来に左右されない決まった文と相談窓口を返す。
     if (mentionsCrisis(question)) {
@@ -54,7 +52,7 @@ export async function POST(req: Request) {
     const { data: rows, error } = await supabase
       .from('daily_records')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('date', { ascending: false })
     if (error) {
       console.error('Failed to load records for symptom chat', error)
@@ -62,13 +60,13 @@ export async function POST(req: Request) {
     }
     const records = (rows ?? []).map(recordFromRow)
 
-    const ai = await requestGeminiJson({
-      systemInstruction: { parts: [{ text: buildSystemPrompt(buildFacts(records)) }] },
-      contents: messages.map((m) => ({
-        role: m.role === 'user' ? 'user' : 'model',
-        parts: [{ text: m.text }],
-      })),
-    })
+    const ai = await requestAiJson(
+      [
+        { role: 'system', content: buildSystemPrompt(buildFacts(records)) },
+        ...messages.map((m) => ({ role: m.role, content: m.text })),
+      ],
+      { maxTokens: 1024 },
+    )
     if (!ai.ok) return NextResponse.json({ error: ai.error }, { status: ai.status })
 
     const value = ai.value as { reply?: unknown; crisis?: unknown } | null

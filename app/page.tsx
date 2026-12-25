@@ -189,6 +189,9 @@ export default function Page() {
             await loadGuardianData()
             setStage('app')
           }}
+          onCancel={async () => {
+            await supabase.auth.signOut()
+          }}
         />
       )}
       {stage === 'app' && userId && (

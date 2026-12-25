@@ -117,7 +117,7 @@ export function SymptomChatScreen({ records, active }: { records: DailyRecord[];
 
       {messages.length === 0 && (
         <p className="text-xs leading-relaxed text-muted-foreground">
-          質問と体調記録（メモを含む）は、返事を作るためにGemini（Google AI）へ送信されます。会話は保存されず、ページを閉じると消えます。診断や治療の判断はできないため、気になることは主治医に相談してください。
+          質問と体調記録（メモを含む）は、返事を作るためにCloudflare（アメリカ）のAIへ送信されます。AIの学習には使われません。会話は保存されず、ページを閉じると消えます。診断や治療の判断はできないため、気になることは主治医に相談してください。
         </p>
       )}
 

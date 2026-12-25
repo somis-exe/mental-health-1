@@ -11,11 +11,9 @@ import {
 } from '@/lib/health'
 
 /**
- * 自由記述の文章からAI（Gemini）で体調記録の項目を抽出するための共通処理。
+ * 自由記述の文章からAIで体調記録の項目を抽出するための共通処理。
  * 1日分の日記解析（/api/diary-parse）と、複数日分のメモ取り込み（/api/memo-import）の両方から使う。
  */
-
-const MODEL = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest'
 
 export type ParsedRecordFields = {
   moodMorning: number | null
@@ -130,52 +128,5 @@ export function normalizeParsedFields(parsed: Record<string, unknown>): ParsedRe
     suicidalIdeation: asBool(parsed.suicidalIdeation),
     selfHarm: asBool(parsed.selfHarm),
     memo: typeof parsed.memo === 'string' ? parsed.memo.trim() : '',
-  }
-}
-
-export type GeminiJsonResult = { ok: true; value: unknown } | { ok: false; error: string; status: number }
-
-type GeminiPart = { parts: { text: string }[] }
-export type GeminiInput = string | { systemInstruction: GeminiPart; contents: ({ role: 'user' | 'model' } & GeminiPart)[] }
-
-/** GeminiにJSON出力を指定してプロンプト（または会話履歴）を送り、パース済みの応答を返す。 */
-export async function requestGeminiJson(input: GeminiInput): Promise<GeminiJsonResult> {
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) {
-    return { ok: false, error: 'サーバーにGEMINI_API_KEYが設定されていません。', status: 500 }
-  }
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...(typeof input === 'string' ? { contents: [{ parts: [{ text: input }] }] } : input),
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
-      }),
-    },
-  )
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '')
-    console.error('Gemini API error', res.status, errText)
-    const error =
-      res.status === 429
-        ? 'AIの利用上限に達しました。少し時間をおいて再度お試しください。'
-        : `AI解析に失敗しました（エラーコード: ${res.status}）。しばらくしてから再度お試しください。`
-    return { ok: false, error, status: 502 }
-  }
-
-  const data = await res.json()
-  const raw: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text
-  if (!raw) {
-    return { ok: false, error: 'AIからの応答が空でした。', status: 502 }
-  }
-
-  try {
-    return { ok: true, value: JSON.parse(raw) }
-  } catch {
-    return { ok: false, error: 'AIの応答を解析できませんでした。', status: 502 }
   }
 }
