@@ -69,7 +69,7 @@ export async function POST(req: Request) {
           content: m.role === 'assistant' ? JSON.stringify({ reply: m.text, crisis: false }) : m.text,
         })),
       ],
-      { maxTokens: 1024 },
+      { maxTokens: 3072 },
     )
     // JSONではなく普通の文章で答えたときは、その文章を返事として使う。
     const plain = !ai.ok && ai.raw && !/[{}]|```/.test(ai.raw) ? ai.raw.trim() : null

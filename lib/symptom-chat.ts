@@ -15,6 +15,7 @@ const SAME_SPELL_GAP_DAYS = 7
 /** 1日ごとの記録をそのままAIに渡す日数。これより前は集計結果だけを渡す。 */
 const DETAIL_DAYS = 60
 const MEMO_LIMIT = 200
+const MAX_MONTHS = 24
 
 const CRISIS_RE =
   /死にたい|しにたい|死にたく(なる|なっ)|死のう|死んでしまいたい|死んだ(ほう|方)が|自殺|消えたい|消えてしまいたい|いなくなりたい|生きて(い)?たくない|生きるのが(つら|辛|嫌|いや)|生きる意味|リスカ|リストカット|自傷|自分を傷つけ|希死念慮|オーバードーズ|飛び降り/
@@ -137,6 +138,25 @@ function periodSummary(days: Day[], from: string, to: string): string {
     .join(' / ')
 }
 
+/** 記録の開始月から今月までの月ごとの集計（新しい方から最大MAX_MONTHSか月分を、古い順に並べる）。 */
+function monthlySummaries(days: Day[], today: string): string[] {
+  const lines: string[] = []
+  let [y, m] = today.split('-').map(Number)
+  const firstMonth = days[0].day.slice(0, 7)
+  while (lines.length < MAX_MONTHS) {
+    const month = `${y}-${String(m).padStart(2, '0')}`
+    if (month < firstMonth) break
+    const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+    const note = month === today.slice(0, 7) ? '（今月の途中まで）' : ''
+    lines.unshift(`- ${y}年${m}月${note} ${periodSummary(days, `${month}-01`, lastDay < today ? lastDay : today)}`)
+    if (--m === 0) {
+      m = 12
+      y--
+    }
+  }
+  return lines
+}
+
 function dayLine({ day, record: r }: Day): string {
   const moods = [
     r.moodMorning !== null && `朝${r.moodMorning}`,
@@ -195,7 +215,10 @@ export function buildFacts(records: DailyRecord[], now: Date = new Date()): stri
     `- 直近30日 ${periodSummary(days, shiftDay(today, -29), today)}`,
     `- その前の30日 ${periodSummary(days, shiftDay(today, -59), shiftDay(today, -30))}`,
     '',
-    `■ 1日ごとの記録（直近${DETAIL_DAYS}日）`,
+    '■ 月ごとの集計（計算済み）',
+    ...monthlySummaries(days, today),
+    '',
+    `■ 1日ごとの記録（直近${DETAIL_DAYS}日。これより前は上の集計だけがある）`,
     ...(detailed.length ? detailed.map((d) => `- ${dayLine(d)}`) : ['- なし']),
   ].join('\n')
 }
@@ -219,6 +242,7 @@ export function suggestedQuestions(records: DailyRecord[], now: Date = new Date(
     'ここ1週間は、総括してどうだった？',
     ...top.map(([s]) => `「${s}」はいつから続いてる？`),
     '先週と比べて何が変わった？',
+    '月ごとの体調の推移は？',
     '眠れなかった日に共通点はある？',
     '次の診察で伝えるとよいことは？',
   ]
@@ -234,6 +258,8 @@ export function buildSystemPrompt(facts: string): string {
     '- 日付は「12月3日」のように書く。日数・平均・開始日は、下の「計算済み」の値をそのまま使い、自分で数え直さない。',
     '- 「いつから」と聞かれたら、直近の続きがいつからかを答え、それより前にも記録があれば初めての記録日も伝える。わかるのは記録に残っている範囲だけなので「記録では」と添える。',
     '- 総括では、気分・睡眠・目立つ症状と、その前の1週間からの変化を伝える。良かった点も記録にあれば触れる。記録が3日以下なら、日数が少ないことを伝える。',
+    '- 月ごとの推移やまとめを聞かれたら、「月ごとの集計」を使って答える。最初に全体の流れを1〜2文で伝え、続けて「6月：…」の形で1か月を1行ずつ、気分・睡眠・目立つ症状を短く書く。聞かれた月はすべて入れ、記録がない月は「記録なし」と書く。このときは字数の目安を超えてよい。',
+    '- 記録についての質問に「その機能はない」と断らない。下の資料でわかる範囲で答え、足りない部分だけを伝える。',
     '- どの症状のことかわからないときは、記録にある症状を挙げて聞き返す。聞き返すのは一度に1つだけ。',
     '- 記録にないことは「記録にはありません」と答え、推測で埋めない。',
     '',
