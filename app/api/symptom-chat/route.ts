@@ -9,6 +9,7 @@ import {
   buildFacts,
   buildSystemPrompt,
   hasRecentSafetyRecord,
+  isSafetyRecordQuestion,
   mentionsCrisis,
   type ChatMessage,
 } from '@/lib/symptom-chat'
@@ -45,7 +46,8 @@ export async function POST(req: Request) {
     const { supabase, userId } = access
 
     // 危険のサインがある発言には、AIの出来に左右されない決まった文と相談窓口を返す。
-    if (mentionsCrisis(question)) {
+    // 記録の日数などを振り返る質問には答え、窓口は返事に添える（下のsupport）。
+    if (mentionsCrisis(question) && !isSafetyRecordQuestion(question)) {
       return NextResponse.json({ reply: CRISIS_REPLY, support: true })
     }
 
