@@ -25,8 +25,8 @@ export async function requestAiJson(
   input: string | AiMessage[],
   { temperature = 0.2, maxTokens = 2048 }: { temperature?: number; maxTokens?: number } = {},
 ): Promise<AiJsonResult> {
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID
-  const token = process.env.CLOUDFLARE_API_TOKEN
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
+  const token = process.env.CLOUDFLARE_API_TOKEN?.trim()
   if (!accountId || !token) {
     console.error('CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN is not set')
     return { ok: false, error: 'AI機能は準備中です。', status: 503 }
@@ -59,7 +59,7 @@ export async function requestAiJson(
         ? '今日のAIの利用上限に達しました。明日の朝9時以降にもう一度お試しください。'
         : res.status === 429
           ? 'AIが混み合っています。少し時間をおいてもう一度お試しください。'
-          : 'AIにつながりませんでした。しばらくしてからもう一度お試しください。'
+          : `AIにつながりませんでした。しばらくしてからもう一度お試しください。（番号: ${res.status}-${code ?? 'なし'}）`
     return { ok: false, error, status: 502 }
   }
 
